@@ -1,9 +1,0 @@
-diff a/App/ui/menu_list.def b/App/ui/menu_list.def	(rejected hunks)
-@@ -167,6 +167,7 @@
-     MENU_ITEM("APSym", MENU_APRS_SYMBOL)
-     MENU_ITEM("APCmnt", MENU_APRS_COMMENT)
-     MENU_ITEM("APPos", MENU_APRS_POSITION)
-+    MENU_ITEM("ApPrev", MENU_APRS_PREVIEW)
- #endif
- #ifdef ENABLE_MESSENGER
-     MENU_ITEM("MsgRx",       MENU_MSG_RX        )
