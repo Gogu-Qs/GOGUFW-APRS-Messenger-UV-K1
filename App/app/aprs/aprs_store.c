@@ -56,7 +56,7 @@ static bool record_write(uint32_t b,uint16_t i,uint8_t item,const APRS_Message *
 bool APRS_StoreInit(void){
     if(initialized)return writable;
     initialized=true;
-    memset(offsets,0xff,sizeof offsets);APRS_SettingsDefaults(&gAprsSettings);
+    memset(offsets,0xff,sizeof offsets);APRS_SettingsDefaults(&gAprsSettings);gAprsCallVol=1;gAprsCallTone=0;
     BankHeader a,b;bool va=header_read(GOGU_APRS_VAULT_BASE,&a),vb=header_read(GOGU_APRS_VAULT_BASE+BANK_BYTES,&b);
     bank=GOGU_APRS_VAULT_BASE; if(!va&&!vb){writable=blank(bank,2*BANK_BYTES);return writable;}
     bool use_b=vb&&(!va||(int32_t)(b.generation-a.generation)>0);BankHeader *h=use_b?&b:&a;

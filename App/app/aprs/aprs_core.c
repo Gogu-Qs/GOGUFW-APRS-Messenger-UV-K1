@@ -57,11 +57,17 @@ static bool decode_address(const uint8_t *raw, char out[APRS_ADDRESS_MAX + 1u])
     return true;
 }
 
-static APRS_PacketType classify(uint8_t dti)
+static APRS_PacketType classify(const uint8_t *p,uint16_t n)
 {
+    uint8_t dti=*p;
+    if(dti=='!'||dti=='='||dti=='/'||dti=='@'){
+        uint8_t start=(dti=='/'||dti=='@')?8:1;
+        if(n>start+18&&p[start+4]=='.'&&p[start+14]=='.'&&p[start+18]=='_')return APRS_PACKET_WEATHER;
+        if(n>start+9&&p[start+9]=='_'&&p[start+4]!='.')return APRS_PACKET_WEATHER;
+    }
     switch (dti) {
         case ':': return APRS_PACKET_MESSAGE;
-        case '!': case '=': case '/': case '@': case '\'': case 0x60:
+        case '!': case '=': case '/': case '@': case '\'': case 0x60: case 0x1c: case 0x1d:
             return APRS_PACKET_POSITION; /* Includes Mic-E DTIs. */
         case '>': return APRS_PACKET_STATUS;
         case '_': return APRS_PACKET_WEATHER;
@@ -109,9 +115,9 @@ bool APRS_DecodePacket(const APRS_Frame *frame, APRS_PacketInfo *info)
             uint16_t separator = pos + 1u;
             while (separator < end && f[separator] != ':') ++separator;
             if (separator + 1u < end)
-                info->type = classify(f[separator + 1u]);
+                info->type = classify(f+separator+1u,end-separator-1u);
         } else {
-            info->type = classify(f[pos]);
+            info->type = classify(f+pos,end-pos);
         }
         return true;
     }

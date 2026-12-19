@@ -1582,7 +1582,6 @@ void APP_Update(void)
 {
 #ifdef ENABLE_GOGUFW_APRS_CORE
     APRS_ServiceTick();
-    if(APRS_ServiceOwnsRadio())return;
 #endif
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
     // Parse incoming packets on every tick so serial keys are never missed,
@@ -1600,11 +1599,17 @@ void APP_Update(void)
 #ifdef ENABLE_USB
     if (UART_IsCommandAvailable(UART_PORT_VCP)) {
         // SCHEDULER_Disable();
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        APRS_ServiceRelease();
+#endif
         UART_HandleCommand(UART_PORT_VCP);
         // SCHEDULER_Enable();
     }
 #endif
 
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(APRS_ServiceOwnsRadio())return;
+#endif
 #ifdef ENABLE_FEAT_F4HWN
     if (gCurrentFunction == FUNCTION_TRANSMIT && (gTxTimeoutReachedAlert || SerialConfigInProgress()))
     {
@@ -2109,6 +2114,9 @@ void APP_TimeSlice10ms(void)
 #ifdef ENABLE_UART
     if (UART_IsCommandAvailable(UART_PORT_UART)) {
         // SCHEDULER_Disable();
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        APRS_ServiceRelease();
+#endif
         UART_HandleCommand(UART_PORT_UART);
         // SCHEDULER_Enable();
     }
@@ -2120,6 +2128,9 @@ void APP_TimeSlice10ms(void)
     UI_MAIN_TimeSlice10ms();   // scan-list name hold countdown (10 ms resolution)
 
     if (gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        if(!APRS_ServiceOwnsRadio())
+#endif
         CheckRadioInterrupts();
 #ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
     if (gActionPickerKey != 0 && FUNCTION_IsRx()) {
@@ -2480,7 +2491,11 @@ void APP_TimeSlice500ms(void)
     if (gCurrentFunction != FUNCTION_TRANSMIT)
     {
 
-        if ((gBatteryCheckCounter & 1) == 0)
+        if ((gBatteryCheckCounter & 1) == 0
+#ifdef ENABLE_GOGUFW_APRS_CORE
+            && !APRS_ServiceOwnsRadio()
+#endif
+        )
         {
 #if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS) || defined(ENABLE_FEAT_F4HWN_FOXHUNT) || defined(ENABLE_FEAT_F4HWN_BEACON)
             BATTERY_Sample(true);
@@ -2596,6 +2611,9 @@ void APP_TimeSlice500ms(void)
 
     BATTERY_TimeSlice500ms();
     SCANNER_TimeSlice500ms();
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(!APRS_ServiceOwnsRadio())
+#endif
     UI_MAIN_TimeSlice500ms();
 
 #ifdef ENABLE_DTMF_CALLING
@@ -2656,7 +2674,7 @@ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 #ifdef ENABLE_GOGUFW_APRS_CORE
     if(bKeyPressed)APRS_ServiceCancelPreview();
     APRS_ServiceRelease();
-    if(gScreenToDisplay==DISPLAY_APRS&&Key==KEY_F&&bKeyPressed&&bKeyHeld){COMMON_KeypadLockToggle();gUpdateStatus=gUpdateDisplay=true;return;}
+    if(gScreenToDisplay==DISPLAY_APRS&&Key==KEY_F&&bKeyPressed&&bKeyHeld){COMMON_KeypadLockToggle();gUpdateStatus=gUpdateDisplay=true;goto Skip;}
 #endif
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
     if (gSleepWakeKey != KEY_INVALID) {

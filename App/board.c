@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#endif
 /* Copyright 2025 muzkr https://github.com/muzkr
  * Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
@@ -176,6 +179,9 @@ void BOARD_ADC_Init(void)
 
 void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    bool aprs_adc=APRS_ServiceAdcPause();
+#endif
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     /* An overlay app may hold the ADC on PA4 (RX audio capture): the battery
      * channel back for this conversion, whoever asks for it. */
@@ -191,6 +197,9 @@ void BOARD_ADC_GetBatteryInfo(uint16_t *pVoltage, uint16_t *pCurrent)
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     if (capture)
         APP_AfCaptureResumeAdc();
+#endif
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(aprs_adc)APRS_ServiceAdcResume();
 #endif
 }
 

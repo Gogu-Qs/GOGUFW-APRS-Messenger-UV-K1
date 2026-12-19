@@ -136,7 +136,25 @@ static void test_age(void)
     puts("PASS: boot-local age, ordering, read and ACK stability, restart OLD, age saturation");
 }
 
+/* Independent legacy bytes, matching the disassembled v0.2.3 offsets. */
+static void legacy_fixture(void){
+    memset(flash,0xff,sizeof flash);APRS_StoreTestReboot();
+    uint8_t h[144]={0},r[104]={0};
+    uint32_t val=0x41505232u;memcpy(h,&val,4);val=1;memcpy(h+4,&val,4);memcpy(h+8,&val,4);
+    h[12]=h[13]=h[14]=h[15]=1;memcpy(h+16,"TA4CCG",6);h[23]=3;
+    uint16_t filter=APRS_FILTER_V2|APRS_FILTER_BIT(APRS_PACKET_PRIVATE_MESSAGE);memcpy(h+24,&filter,2);
+    h[27]='/';h[28]='[';val=144800;memcpy(h+136,&val,4);h[141]=1;
+    uint16_t crc=CRC_CalculateSeed(h+4,138,0xffff);memcpy(h+142,&crc,2);memcpy(flash,h,144);
+    val=0x41505332u;memcpy(r,&val,4);r[8]=r[9]=1;memcpy(r+11,"TA4CCG-6",8);memcpy(r+21,"17",2);memcpy(r+27,"legacy",6);val=1;memcpy(r+96,&val,4);
+    crc=CRC_CalculateSeed(r+4,96,0xffff);memcpy(r+100,&crc,2);memcpy(flash+256,r,104);
+    assert(APRS_StoreInit()&&gAprsSettings.ssid==3&&gAprsSettings.frequency_khz==144800);
+    APRS_Message m;assert(APRS_StoreCount(APRS_INBOX)==1&&APRS_StoreGet(APRS_INBOX,0,&m)&&!strcmp(m.peer,"TA4CCG-6")&&!strcmp(m.text,"legacy"));
+    assert(APRS_StoreAge(APRS_INBOX,0)==APRS_AGE_OLD);
+    assert(APRS_StoreProfile());APRS_StoreTestReboot();assert(APRS_StoreGet(APRS_INBOX,0,&m)&&!strcmp(m.text,"legacy"));
+    puts("PASS: independent v0.2.3 on-flash layout fixture and compaction");
+}
 int main(void){
+    legacy_fixture();APRS_StoreTestReboot();
     memset(flash,0xff,sizeof flash);
     assert(APRS_StoreInit());assert(!gAprsSettings.enabled);
     gAprsSettings.enabled=true;strcpy(gAprsSettings.callsign,"TA4CCG");gAprsSettings.ssid=3;
