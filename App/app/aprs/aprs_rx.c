@@ -10,7 +10,11 @@
 
 /* The linker places these after all other globals. They are disposable
  * during a synchronous overlay; no IRQ or callback may access them then. */
+#ifdef __APPLE__
+#define RX_WORK __attribute__((aligned(4)))
+#else
 #define RX_WORK __attribute__((section(".aprs_rx_work"), aligned(4)))
+#endif
 static dem_t dem RX_WORK;
 static sl_t slicers[3] RX_WORK;
 static APRS_Frame queue[RX_QUEUE_SIZE] RX_WORK;

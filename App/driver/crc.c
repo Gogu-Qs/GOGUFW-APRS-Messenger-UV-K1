@@ -22,7 +22,9 @@ void CRC_Init(void)
 }
 
 /* GCC 15 otherwise replaces the bit loop with a hidden 512-byte table. */
+#if defined(__GNUC__) && !defined(__clang__)
 __attribute__((optimize("Oz", "no-tree-loop-optimize")))
+#endif
 uint16_t CRC_CalculateSeed(const void *pBuffer, uint16_t Size, uint16_t Crc)
 {
     const uint8_t *pData = (const uint8_t *)pBuffer;

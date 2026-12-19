@@ -40,7 +40,13 @@
 
 #ifdef ENABLE_FEAT_F4HWN_FW_ASSETS
 
+#ifdef __APPLE__
+/* Host regression tests use Mach-O, whose section syntax is not ELF's.
+ * Cross-compiling the firmware on macOS does not define __APPLE__. */
+#define FW_ASSET
+#else
 #define FW_ASSET __attribute__((section(".fw_assets")))
+#endif
 
 /* Asset pack header, at the start of the asset zone of a firmware slot. The
  * payload (the .fw_assets section, byte for byte) follows it. */

@@ -67,8 +67,8 @@ static void view_coord(char *b,int32_t value,bool lon)
     snprintf(b,16,lon?"LON %c%03u %02u.%02u'":"LAT %c%02u %02u.%02u'",
              value<0?(lon?'W':'S'):(lon?'E':'N'),(unsigned)(v/6000),(unsigned)(v/100%60),(unsigned)(v%100));
 }
-static void view_position(const geonav_handoff_t *target,const uint8_t *p,bool mic,
-                          const uint8_t *end,char *b,bool preview)
+static APRS_SIZE_OPT void view_position(const geonav_handoff_t *target,const uint8_t *p,bool mic,
+                           const uint8_t *end,char *b,bool preview)
 {
     /* Five packet rows on the read screen: 11,18,25,32,39. Even a 6-pixel
        descender has a clear pixel before the next row and the separator. */
@@ -80,27 +80,26 @@ static void view_position(const geonav_handoff_t *target,const uint8_t *p,bool m
         if(metres<1000)snprintf(b,34,"%um",(unsigned)metres);
         else if(metres<100000)snprintf(b,34,"%u.%ukm",(unsigned)(metres/1000),(unsigned)(metres/100%10));
         else snprintf(b,34,"%ukm",(unsigned)((metres+500)/1000));
-        if(preview)UI_PrintStringSmallBold(b,0,0,3);else tiny(b,0,25);
+        UI_PrintStringSmallBold(b,0,0,3);
         uint8_t direction=((heading*16u+180u)/360u)&15u;
         char label[4];FW_ASSETS_ReadStr(label,view_directions[direction],4);
-        snprintf(b,34,preview?"%03u":"%03u deg %s",(unsigned)heading,label);
-        if(preview){
+        snprintf(b,34,"%03u",(unsigned)heading);
+        {
             UI_PrintStringSmallBold(b,49,0,3);
             tiny(label,74,25);
             UI_DrawPixelBuffer(gFrameBuffer,71,24,true);
             UI_DrawPixelBuffer(gFrameBuffer,70,25,true);
             UI_DrawPixelBuffer(gFrameBuffer,72,25,true);
             UI_DrawPixelBuffer(gFrameBuffer,71,26,true);
-        }else tiny(b,36,25);
+        }
         view_compass(direction);
     }else tiny("QTH NOT SET",0,25);
     if(p){
         bool c=!mic&&compressed_position(p);
         symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],nav?86:112,24);
         const uint8_t *comment=p+(mic?8:c?13:19);
-        /* Two lines avoid both graphics. Preview has one additional full
-           width line below the compass; explicit RAW keeps all bytes. */
-        for(uint8_t i=0;i<(preview?3:2)&&comment<end;i++){
+        uint8_t rows=preview?3:2;
+        for(uint8_t i=0;i<rows&&comment<end;i++){
             unsigned width=i==2?32:nav?21:27,n=end-comment;
             if(n>width)n=width;
             memcpy(b,comment,n);b[n]=0;
@@ -145,25 +144,24 @@ static bool view_weather_parse(const uint8_t *p,const uint8_t *end,ViewWX *w)
     }
     return w->flags!=0;
 }
-static void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code,bool preview)
+static APRS_SIZE_OPT void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code,bool preview,uint8_t detail_page)
 {
     if(w->flags&WX_TEMP){
         unsigned a=view_abs(w->temp);snprintf(b,34,"%s%u.%u C",w->temp<0?"-":"",a/10,a%10);
     }else strcpy(b,"-- C");
-    if(preview){UI_PrintStringSmallBold(b,0,0,3);tiny("TEMP",0,18);}
-    else{tiny(b,0,18);tiny("TEMP",0,25);}
+    if(preview||!detail_page){UI_PrintStringSmallBold(b,0,0,3);tiny("TEMP",0,18);}
     if(w->flags&WX_HUM)snprintf(b,34,"%u%%",(unsigned)w->humidity);else strcpy(b,"--%");
-    if(preview){UI_PrintStringSmallBold(b,64,0,3);tiny("HUMIDITY",64,18);}
-    else{tiny(b,61,18);tiny("HUMIDITY",61,25);}
+    if(preview||!detail_page){UI_PrintStringSmallBold(b,64,0,3);tiny("HUMIDITY",64,18);}
     if(w->flags&WX_WIND)snprintf(b,34,"WIND %ukm/h",(unsigned)w->wind);else strcpy(b,"WIND --");
     if(preview)UI_PrintStringSmallBold(b+5,0,0,5);
-    else tiny(b,0,32);
+    else if(detail_page)UI_PrintStringSmallBold(b+5,0,0,3);
     if(w->flags&WX_DIR){
-        snprintf(b,34,preview?"WIND %03u deg":"%03u deg",(unsigned)w->dir);tiny(b,preview?0:74,32);
-    }else if(preview)tiny("WIND",0,32);
+        snprintf(b,34,preview?"WIND %03u deg":"DIR %03u",(unsigned)w->dir);
+        if(preview||detail_page)tiny(b,0,preview?32:18);
+    }else if(preview||detail_page)tiny("WIND",0,preview?32:18);
     if(w->flags&WX_PRESS)snprintf(b,34,"PRESS %u.%uhPa",w->pressure/10u,w->pressure%10u);
     else strcpy(b,"PRESS --");
     if(preview){UI_PrintStringSmallBold(b+6,64,0,5);tiny("PRESS",64,32);}
-    else tiny(b,0,39);
-    symbol_preview(table,code,112,18);
+    else if(detail_page){UI_PrintStringSmallBold(b+6,64,0,3);tiny("PRESS",64,18);}
+    if(preview||!detail_page)symbol_preview(table,code,112,18);
 }

@@ -101,7 +101,7 @@ void GUI_DisplaySmallest(const char*s,uint8_t x,uint8_t y,bool status,bool fill)
             if(gFont3x5[(unsigned)s[i]-32][c]&(1u<<j))UI_DrawPixelBuffer(gFrameBuffer,x+i*4+c,y+j,true);
     text_end();
 }
-uint8_t UI_GOGU_FormatAge(uint16_t seconds,char *b){if(seconds==UINT16_MAX)strcpy(b,"OLD");else if(seconds<60)strcpy(b,"NOW");else sprintf(b,"%u%c",seconds<3600?seconds/60u:seconds/3600u,seconds<3600?'m':'h');return strlen(b);}
+uint8_t UI_GOGU_FormatAge(uint16_t seconds,char *b){if(seconds==UINT16_MAX)strcpy(b,"OLD");else if(seconds<60)strcpy(b,"NOW");else snprintf(b,4,"%u%c",seconds<3600?seconds/60u:seconds/3600u,seconds<3600?'m':'h');return strlen(b);}
 static void normal(const char*s,uint8_t x,uint8_t y,bool bold){
     assert(x+strlen(s)*7<=128&&y+8<=56);track(s);text_begin();if(bold&&y>=11)body_bold++;
     const uint8_t *font=FONT_GetSmallFont(0,bold);
@@ -139,7 +139,7 @@ static void position(void){
     assert(strstr(drawn,"LAT N39 59.80'")&&strstr(drawn,"LON E033 30.30'")&&strstr(drawn,"Person"));
     geonav_handoff_t target={0};assert(packet_target(records,&(APRS_PacketInfo){0},&target)==false);
     assert(APRS_DecodePacket(&records[0].frame,&(APRS_PacketInfo){0}));
-    assert(body_bold==0);snapshot("position.pgm");
+    assert(body_bold==2);snapshot("position.pgm");
     uint32_t selected=selected_sequence;uint8_t saved_page=page;
     preview_draw();assert(screen==PACKET&&selected_sequence==selected&&page==saved_page&&writes==0&&!footer_l[0]);assert(body_bold==2);snapshot("preview.pgm");
     press(KEY_STAR);draw();assert(raw_view&&strstr(drawn,"!3959.80N/03330.30E[Person"));snapshot("raw.pgm");
@@ -174,11 +174,12 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&strstr(drawn,"LON E030 31.00'")&&!strcmp(footer_c,"1: GeoNav"));
     log_frame("TA4WX","_12191200c315s007g011t065h62b10172");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
-    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"WIND 11km/h")&&strstr(drawn,"315 deg")&&strstr(drawn,"PRESS 1017.2hPa"));assert(body_normal==0);snapshot("weather.pgm");
+    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&!strstr(drawn,"11km/h")&&body_normal==0&&body_bold==2&&packet_pages==2);snapshot("weather.pgm");
+    APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"11km/h")&&strstr(drawn,"DIR 315")&&strstr(drawn,"1017.2hPa")&&body_bold==2&&strstr(drawn,"F:2/2"));snapshot("weather-detail.pgm");
     preview_draw();assert(body_normal==0&&body_bold==4);snapshot("weather-preview.pgm");
     log_frame("TA4LONG","!3746.50N/03031.00E[ABCDEFGHIJKLMNOPQRSTUVWabcdefghijklmnopqrstuvw1234567890-tail-of-preview");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
-    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTU")&&strstr(drawn,"VWabcdefghijklmnopqrs")&&!strstr(drawn,"tail-of-preview")&&body_normal==0&&body_bold==0);snapshot("position-long.pgm");
+    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTU")&&strstr(drawn,"VWabcdefghijklmnopqrs")&&!strstr(drawn,"tail-of-preview")&&body_normal==0&&body_bold==2);snapshot("position-long.pgm");
     preview_draw();
     assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTU")&&strstr(drawn,"VWabcdefghijklmnopqrs")&&strstr(drawn,"1234567890-tail-of-preview")&&body_normal==0&&body_bold==2);
     snapshot("preview-long.pgm");
@@ -206,17 +207,19 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(!strcmp(head,"TA3DEF-4"));
     press(KEY_MENU);assert(!strcmp(to,"TA3DEF-4"));press(KEY_EXIT);
     log_frame("TA4WX","!3746.50N/03031.00E_315/012g023t-05h00b09999");
-    APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"-20.6 C")&&strstr(drawn,"100%")&&packet_pages==2);
-    APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"LAT N37 46.50'")&&page==1);
+    APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"-20.6 C")&&strstr(drawn,"100%")&&packet_pages==3);
+    APRS_UI_Keys(KEY_F,false,false);APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"LAT N37 46.50'")&&page==2);
     log_frame("TA4OBJ",";OBJECT   *191200z3746.50N/03031.00E[Object");
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&!strcmp(footer_c,"1: GeoNav"));
     /* Malformed/truncated info fields and extreme lengths must not read past the frame or draw outside LCD. */
     const char* bad[]={"!",";","_","_12191200t..","!9059.99N/18099.99E[","!0000.00N/00000.00E[",":ABC      :",")a!","!3746.50N/03031.00E_"};
     for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){log_frame("TA1BAD",bad[i]);APRS_UI_OpenLog();press(KEY_MENU);draw();preview_draw();press(KEY_STAR);draw();}
     char long_raw[300];memset(long_raw,'Z',sizeof long_raw-1);long_raw[0]='>';long_raw[298]='Q';long_raw[299]=0;
-    log_frame("TA1LNG",long_raw);APRS_UI_OpenLog();press(KEY_MENU);press(KEY_STAR);draw();assert(packet_pages==2&&page==0);
+    log_frame("TA1LNG",long_raw);APRS_UI_OpenLog();press(KEY_MENU);draw();assert(packet_pages==3&&page==0&&strstr(drawn,"F:1/3"));
+    APRS_UI_Keys(KEY_F,false,false);APRS_UI_Keys(KEY_F,false,false);draw();assert(page==2&&strstr(drawn,"Q"));
+    press(KEY_STAR);draw();assert(raw_view&&packet_pages==2&&page==0);
     APRS_UI_Keys(KEY_F,false,false);draw();assert(page==1&&strstr(drawn,"Q"));
     const uint8_t prev_page=page;preview_draw();assert(page==prev_page&&raw_view&&screen==PACKET&&writes==0);
     press(KEY_MENU);assert(screen==TEXT&&!strcmp(to,"TA1LNG-7"));press(KEY_EXIT);draw();assert(screen==PACKET&&raw_view&&page==1);
-    puts("PASS: 188 symbols, 16 clear compass directions, long descenders and text gaps, bold preview values, compact log, RAW/GeoNav/reply/lock, malformed and maximum packets, LCD bounds");
+    puts("PASS: 188 symbols, bold Preview/Log values, structured F pages, star RAW pages, GeoNav/reply/lock, malformed and maximum packets, LCD bounds");
 }

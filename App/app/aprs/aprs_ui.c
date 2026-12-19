@@ -18,6 +18,11 @@
 #include <string.h>
 #include "aprs_symbols.h"
 
+#ifdef __clang__
+#define APRS_SIZE_OPT
+#else
+#define APRS_SIZE_OPT __attribute__((optimize("Oz")))
+#endif
 
 enum {HOME,LIST,DETAIL,TO,TEXT,LOG,PACKET,SETTING};
 enum {ON,FREQ,CALL,SSID,ACK,BEEP,LED,FILT,PATH,SYMBOL,COMMENT,POSITION,PREVIEW};
@@ -444,20 +449,16 @@ static void finish_compose(void)
 
 /* Draw a bounded span of packet content. Preserve the original payload for
  * explicit RAW mode; structured text and Preview strip the message ID. */
-static void view_text(const uint8_t *p,uint16_t len,uint8_t y,uint8_t rows,char *b,bool raw,bool icon)
+static APRS_SIZE_OPT void view_text(const uint8_t *p,uint16_t len,uint8_t y,uint8_t rows,char *b,uint8_t width)
 {
-    for(uint8_t i=0;i<rows&&len;i++){
-        uint8_t width=icon&&i<3?28:32,n=len<width?len:width;
-        if(!raw&&len>n){
-            uint8_t j=n;while(j&&p[j]!=' ')j--;
-            if(j)n=j;
-        }
+    for(uint8_t line=0;line<rows&&len;line++){
+        uint8_t n=len<width?len:width;
         for(uint8_t j=0;j<n;j++)b[j]=p[j]>=32&&p[j]<127?(char)p[j]:'?';
-        b[n]=0;tiny(b,0,y+i*7);p+=n;len-=n;
-        if(!raw)while(len&&*p==' '){p++;len--;}
+        b[n]=0;tiny(b,0,y+line*7);
+        p+=n;len-=n;
     }
 }
-static void draw_log_packet(bool preview)
+static APRS_SIZE_OPT void draw_log_packet(bool preview)
 {
     APRS_LogRecord r;APRS_PacketInfo info;char b[34],sender[10];
     if(!(preview?APRS_PacketLogRead(0,&r):selected_packet(&r))||!APRS_DecodePacket(&r.frame,&info)){
@@ -481,7 +482,7 @@ static void draw_log_packet(bool preview)
         if(pages>1){snprintf(b,sizeof(b),"%u/%u",page+1,pages);tiny(b,0,2);}
         else tiny("*INFO",0,2);
         uint16_t off=(uint16_t)page*160u;
-        if(off<len)view_text(raw+off,len-off,11,5,b,true,false);
+        if(off<len)view_text(raw+off,len-off,11,5,b,32);
         footer("REPLY",pages>1?"F:PAGE":geo?"1: GeoNav":"*:INFO","EXIT");
         return;
     }
@@ -504,26 +505,31 @@ static void draw_log_packet(bool preview)
         wx_valid=view_weather_parse(payload+9,end,&wx);
     else if(pos&&!mic&&!compressed_position(pos)&&pos[18]=='_')
         wx_valid=view_weather_parse(pos+19,end,&wx);
-    if(wx_valid&&(!geo||preview||!page)){
-        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_',preview);
+    uint8_t pages=1,weather_pages=wx_valid?(preview?1:2):0;
+    if(wx_valid&&(preview||page<weather_pages)){
+        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_',preview,page);
+        pages=weather_pages+(!preview&&geo);
     }else if(geo){
-        view_position(&target,pos,mic,end,b,preview);
+        view_position(&target,pos,mic,end,b,preview);pages=weather_pages+1;
     }else if(end-payload>=11&&payload[0]==':'&&payload[10]==':'){
         memcpy(b,"TO: ",4);memcpy(b+4,payload+1,9);uint8_t n=13;
         while(n>4&&b[n-1]==' ')n--;
         b[n]=0;tiny(b,0,18);
         const uint8_t *msg=payload+11,*stop=msg;
         while(stop<end&&*stop!='{')stop++;
-        view_text(msg,stop-msg,25,preview?4:3,b,false,false);
+        view_text(msg,stop-msg,25,preview?4:3,b,32);
     }else{
         /* Unhandled or ambiguous packet types remain readable. */
-        view_text(payload,end-payload,18,preview?5:4,b,false,pos!=NULL);
+        uint8_t rows=preview?5:4,width=pos?28:32;uint16_t len=end-payload,per=rows*width,off=preview?0:(uint16_t)page*per;
+        if(off<len)view_text(payload+off,len-off,18,rows,b,width);
+        if(!preview)pages=(len+per-1u)/per;
         if(pos){bool c=!mic&&compressed_position(pos);symbol_preview(pos[mic?7:c?0:8],pos[mic?6:c?9:18],113,18);}
     }
     if(!preview){
-        packet_pages=wx_valid&&geo?2:1;
+        packet_pages=pages?pages:1;
         if(page>=packet_pages)page=0;
-        tiny(packet_pages>1?"F:PG":"*RAW",0,2);
+        if(packet_pages>1){snprintf(b,sizeof(b),"F:%u/%u",page+1,packet_pages);tiny(b,0,2);}
+        else tiny("*RAW",0,2);
         footer("REPLY",geo?"1: GeoNav":"*:RAW","EXIT");
 
     }

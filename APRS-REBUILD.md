@@ -72,3 +72,12 @@ tests exercise the actual firmware's profile import/export and interruption.
   and initialize the decoder independently of the asset loader. Display
   assets stay external. No changes to filters, RF watch, UI, persistent
   records or CHIRP. Hardware confirmation on the affected radio is pending.
+
+## Post-v0.3.3 development
+- Native macOS Clang host tests now omit ELF-only section attributes and the
+  Linux-only `-no-pie` option. Firmware cross-build section placement is
+  unchanged; the first-boot RX coefficients remain in internal flash.
+- APRS Log position and weather values use the same bold emphasis as AppPrev.
+  Weather details use two footer-safe pages. Long structured packet text uses
+  short F for `F:1/N` pages; `*` remains the structured/RAW toggle, and RAW
+  retains its independent paging.
