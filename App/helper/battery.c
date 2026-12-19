@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -135,7 +138,13 @@ unsigned int BATTERY_VoltsToPercent(const unsigned int voltage_10mV)
 #if defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS) || defined(ENABLE_FEAT_F4HWN_FOXHUNT) || defined(ENABLE_FEAT_F4HWN_BEACON)
 void BATTERY_Sample(const bool bDisplayBatteryLevel)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    bool aprs_adc=APRS_ServiceAdcPause();
+#endif
     BOARD_ADC_GetBatteryInfo(&gBatteryVoltages[gBatteryVoltageIndex++], &gBatteryCurrent);
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(aprs_adc)APRS_ServiceAdcResume();
+#endif
     if (gBatteryVoltageIndex > 3u)
         gBatteryVoltageIndex = 0u;
     BATTERY_GetReadings(bDisplayBatteryLevel);

@@ -32,11 +32,12 @@ typedef enum {
 } APRS_Path;
 
 typedef struct {
-    bool enabled, ack, beep, led;
+    bool enabled, ack, beep;
+    uint8_t led;
     char callsign[7]; /* base callsign, separate from the SSID */
     uint8_t ssid;
     uint16_t filter;
-    APRS_Path path;
+    uint8_t path; /* v0.2.3 persistent profile byte */
     char symbol_table, symbol_code;
     bool position_valid; /* user must deliberately save a valid position */
     uint8_t position[APRS_POSITION_DIGITS]; /* DDMMhh DDDMMhh */

@@ -1,3 +1,7 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_ui.h"
+#include "app/aprs/aprs_service.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -380,6 +384,15 @@ const char gSubMenu_SCRAMBLER[][7] FW_ASSET =
 #else
 #define RF_LOG_LITE_ACTION_NAME ""
 #endif
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#define APRS_BEACON_LABEL "APRS\nBEACON"
+#define MSG_LABEL ""
+#define HEARD_LABEL "APRS LOG"
+#else
+#define APRS_BEACON_LABEL "BEACON"
+#define MSG_LABEL "MESSENGER"
+#define HEARD_LABEL "HEARD"
+#endif
 #define SIDEFUNCTION_NAMES(X) \
     X(ACTION_OPT_NONE,           "NONE") \
     X(ACTION_OPT_FLASHLIGHT,     "FLASH\nLIGHT") \
@@ -404,10 +417,10 @@ const char gSubMenu_SCRAMBLER[][7] FW_ASSET =
     X(ACTION_OPT_POWER_HIGH,     "POWER\nHIGH") \
     X(ACTION_OPT_REMOVE_OFFSET,  "REMOVE\nOFFSET") \
     X(ACTION_OPT_FOXHUNT,        "FOX HUNT") \
-    X(ACTION_OPT_BEACON,         "BEACON") \
+    X(ACTION_OPT_BEACON,         APRS_BEACON_LABEL) \
     X(ACTION_OPT_TONECALL,       "TONE CALL") \
-    X(ACTION_OPT_MESSENGER,      "MESSENGER") \
-    X(ACTION_OPT_HEARD,          "HEARD") \
+    X(ACTION_OPT_MESSENGER,      MSG_LABEL) \
+    X(ACTION_OPT_HEARD,          HEARD_LABEL) \
     X(ACTION_OPT_CALLTX,         "CALL TX") \
     X(ACTION_OPT_RF_LOG_LITE,    RF_LOG_LITE_ACTION_NAME) \
     X(ACTION_OPT_REGA_ALARM,     "REGA\nALARM") \
@@ -484,7 +497,9 @@ const char CategoryNames[CAT_COUNT][9] FW_ASSET = {
     [CAT_AUDIO]    = "Audio",
     [CAT_RADIO]    = "Radio",
     [CAT_DTMF]     = "DTMF",
-#ifdef ENABLE_MESSENGER
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    [CAT_MESSENGER]= "APRS",
+#elif defined(ENABLE_MESSENGER)
     [CAT_MESSENGER]= "Msg",
 #endif
     [CAT_SERVICE]  = "Service",
@@ -561,7 +576,9 @@ static const uint8_t CatRadio[] FW_ASSET = {
 #endif
 };
 static const uint8_t CatDtmf[] FW_ASSET = { MENU_UPCODE, MENU_DWCODE, MENU_D_ST, MENU_D_PRE, MENU_D_LIVE_DEC };
-#ifdef ENABLE_MESSENGER
+#ifdef ENABLE_GOGUFW_APRS_CORE
+static const uint8_t CatMessenger[] FW_ASSET = { MENU_APRS_ENABLE, MENU_APRS_FREQ, MENU_APRS_CALLSIGN, MENU_APRS_SSID, MENU_APRS_ACK, MENU_APRS_BEEP, MENU_APRS_LED, MENU_APRS_FILTER, MENU_APRS_PATH, MENU_APRS_SYMBOL, MENU_APRS_COMMENT, MENU_APRS_POSITION, MENU_APRS_PREVIEW };
+#elif defined(ENABLE_MESSENGER)
 static const uint8_t CatMessenger[] FW_ASSET = {
     MENU_MSG_RX, MENU_MSG_CSG, MENU_MSG_ACK, MENU_MSG_BEEP, MENU_MSG_LED, MENU_RNG_RSP
 };
@@ -580,7 +597,7 @@ static const cat_list_t CategoryLists[CAT_COUNT] FW_ASSET = {
     [CAT_AUDIO]    = { CatAudio,    ARRAY_SIZE(CatAudio)    },
     [CAT_RADIO]    = { CatRadio,    ARRAY_SIZE(CatRadio)    },
     [CAT_DTMF]     = { CatDtmf,     ARRAY_SIZE(CatDtmf)     },
-#ifdef ENABLE_MESSENGER
+#if defined(ENABLE_MESSENGER) || defined(ENABLE_GOGUFW_APRS_CORE)
     [CAT_MESSENGER]= { CatMessenger,ARRAY_SIZE(CatMessenger)},
 #endif
     [CAT_SERVICE]  = { CatService,  ARRAY_SIZE(CatService)  },
@@ -1051,6 +1068,10 @@ void UI_DisplayMenu(void)
 
     switch (m)
     {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        case MENU_APRS_ENABLE ... MENU_APRS_PREVIEW:
+            already_printed=APRS_UI_MenuDraw(m-MENU_APRS_ENABLE,String,gIsInSubMenu);break;
+#endif
         case MENU_SQL:
             sprintf(String, "%d", gSubMenuSelection);
             break;

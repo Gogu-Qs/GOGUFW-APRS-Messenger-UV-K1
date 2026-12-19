@@ -1,3 +1,7 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#include "app/aprs/aprs_ui.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -140,6 +144,9 @@ void (*const ProcessKeysFunctions[])(KEY_Code_t Key, bool bKeyPressed, bool bKey
 
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
     [DISPLAY_RXTX_LOG] = &RXTX_LOG_ProcessKeys,
+#endif
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    [DISPLAY_APRS] = APRS_UI_Keys,
 #endif
 #ifdef ENABLE_MESSENGER
     [DISPLAY_MESSENGER] = &MSG_ProcessKeys,
@@ -1460,6 +1467,9 @@ static void APP_ModalRadioServiceInternal(bool updateFunction)
 {
     static uint8_t statusDivider;
     if (gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        if(!APRS_ServiceOwnsRadio())
+#endif
         CheckRadioInterrupts();
     if (updateFunction && gCurrentFunction != FUNCTION_TRANSMIT) {
 #ifdef ENABLE_MESSENGER
@@ -1570,6 +1580,10 @@ static void HandleVox(void)
 __attribute__((noinline))
 void APP_Update(void)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    APRS_ServiceTick();
+    if(APRS_ServiceOwnsRadio())return;
+#endif
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
     // Parse incoming packets on every tick so serial keys are never missed,
     // regardless of whether the screen needs redrawing.
@@ -2073,6 +2087,9 @@ void CheckKeys(void)
 __attribute__((noinline))
 void APP_TimeSlice10ms(void)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    APRS_UI_Tick();
+#endif
     gNextTimeslice = false;
 
     SETTINGS_SaveVfoIndicesFlush();
@@ -2636,6 +2653,11 @@ static void TX1750_Off(void)
 
 static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(bKeyPressed)APRS_ServiceCancelPreview();
+    APRS_ServiceRelease();
+    if(gScreenToDisplay==DISPLAY_APRS&&Key==KEY_F&&bKeyPressed&&bKeyHeld){COMMON_KeypadLockToggle();gUpdateStatus=gUpdateDisplay=true;return;}
+#endif
 #ifdef ENABLE_FEAT_F4HWN_SLEEP
     if (gSleepWakeKey != KEY_INVALID) {
         if (Key == gSleepWakeKey && !bKeyPressed)

@@ -66,11 +66,13 @@ bool APRS_LogOpen(APRS_Log *l, const APRS_LogPort *p)
     l->slots = (uint16_t)(p->sectors * APRS_LOG_SLOTS_PER_SECTOR);
     l->sequence = 0;
     l->next = 0;
+    l->count = 0;
     bool found = false;
     for (uint16_t i = 0; i < l->slots; ++i) {
         APRS_LogRecord record;
         const int state = read_record(l, i, &record);
         if (state < 0) return false;
+        if(state)++l->count;
         if (state && (!found || (int32_t)(record.sequence - l->sequence) > 0)) {
             found = true;
             l->sequence = record.sequence;
@@ -103,6 +105,12 @@ bool APRS_LogAppend(APRS_Log *l, const APRS_Frame *frame,
     for (uint16_t n = 0; n < l->slots; ++n) {
         const uint32_t address = slot_address(l, l->next);
         if (l->next % APRS_LOG_SLOTS_PER_SECTOR == 0u) {
+            for(uint16_t j=0;j<APRS_LOG_SLOTS_PER_SECTOR;j++){
+                APRS_LogRecord old;
+                int state=read_record(l,l->next+j,&old);
+                if(state<0)goto failure;
+                if(state&&l->count)--l->count;
+            }
             if (!l->port.erase(l->port.context, address)) goto failure;
         } else {
             const int blank = slot_blank(l, l->next);
@@ -112,16 +120,14 @@ bool APRS_LogAppend(APRS_Log *l, const APRS_Frame *frame,
                 continue;
             }
         }
-        uint8_t h[HEADER_SIZE];
-        put32(h, LOG_MAGIC); put32(h + 4u, l->sequence + 1u);
-        put32(h + 8u, uptime_seconds); put32(h + 12u, frequency_khz);
-        put16(h + 16u, (uint16_t)rssi_dbm); put16(h + 18u, frame->length);
-        put16(h + 20u, crc_add(crc_add(0xffffu, h + 4u, 16u),
-                               frame->bytes, frame->length));
-        if (!l->port.program(l->port.context, address + 4u, h + 4u, sizeof(h) - 4u) ||
-            !l->port.program(l->port.context, address + HEADER_SIZE, frame->bytes, frame->length) ||
-            !l->port.program(l->port.context, address, h, 4u)) goto failure;
+        LogHeader h={.magic=LOG_MAGIC,.sequence=l->sequence+1u,
+            .uptime=uptime_seconds,.frequency=frequency_khz,.rssi=rssi_dbm,.length=frame->length};
+        h.crc=log_crc(&h,frame);
+        if (!l->port.program(l->port.context,address+4u,(uint8_t*)&h+4,HEADER_SIZE-4u) ||
+            !l->port.program(l->port.context,address+HEADER_SIZE,frame->bytes,frame->length) ||
+            !l->port.program(l->port.context,address,&h.magic,4u)) goto failure;
         ++l->sequence;
+        ++l->count;
         l->next = (uint16_t)((l->next + 1u) % l->slots);
         return true;
     }

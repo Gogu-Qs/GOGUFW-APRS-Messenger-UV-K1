@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_ui.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -79,6 +82,9 @@ void (*const UI_DisplayFunctions[])(void) = {
 
 #ifdef ENABLE_FEAT_F4HWN_RXTX_LOG
     [DISPLAY_RXTX_LOG] = &UI_DisplayRxTxLog,
+#endif
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    [DISPLAY_APRS] = APRS_UI_Display,
 #endif
 #ifdef ENABLE_MESSENGER
     [DISPLAY_MESSENGER] = &UI_DisplayMessenger,

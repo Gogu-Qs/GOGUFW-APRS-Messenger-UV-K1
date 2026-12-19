@@ -1,3 +1,7 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_ui.h"
+#include "app/aprs/aprs_core.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -1865,6 +1869,18 @@ static void MENU_Key_MENU(const bool bKeyPressed, const bool bKeyHeld)
     }
 #endif
 
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    const int aprs=UI_MENU_GetCurrentMenuId();
+    if(aprs>=MENU_APRS_ENABLE&&aprs<=MENU_APRS_PREVIEW){
+        const uint8_t item=aprs-MENU_APRS_ENABLE;
+        if(!gIsInSubMenu){
+            if(aprs==MENU_APRS_CALLSIGN||aprs==MENU_APRS_COMMENT)APRS_UI_OpenSetting(item);
+            else{gSubMenuSelection=APRS_UI_MenuLoad(item);gIsInSubMenu=true;gInputBoxIndex=0;gAskForConfirmation=0;edit_index=-1;}
+        }else if(APRS_UI_MenuSave(item,gSubMenuSelection)){gIsInSubMenu=false;gFlagRefreshSetting=true;}
+        else gBeepToPlay=BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
+        return;
+    }
+#endif
     if (!gIsInSubMenu)
     {
         const int m = UI_MENU_GetCurrentMenuId();

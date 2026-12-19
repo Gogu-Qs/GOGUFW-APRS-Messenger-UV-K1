@@ -23,7 +23,7 @@ typedef struct {
 
 typedef struct {
     APRS_LogPort port;
-    uint16_t slots, next;
+    uint16_t slots, next, count;
     uint32_t sequence;
     bool ready;
 } APRS_Log;

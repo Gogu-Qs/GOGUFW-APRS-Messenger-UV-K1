@@ -14,8 +14,8 @@ void APRS_SettingsDefaults(APRS_Settings *settings)
     /* Stay receive/transmit safe until the operator configures a callsign.
      * Defaults are proposed, not yet bound to the radio's persistent menu. */
     memset(settings, 0, sizeof(*settings));
-    settings->ack = settings->beep = settings->led = true;
-    settings->filter = APRS_FILTER_ALL;
+    settings->ack = settings->beep = true;settings->led=1;
+    settings->filter = APRS_FILTER_ALL | APRS_FILTER_V2;
     settings->frequency_khz = APRS_DEFAULT_FREQUENCY_KHZ;
     settings->path = APRS_PATH_DIRECT;
     settings->symbol_table = '/';

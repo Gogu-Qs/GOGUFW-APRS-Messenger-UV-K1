@@ -33,13 +33,13 @@ with TemporaryDirectory() as temp:
              *(["-no-pie"] if sys.platform.startswith("linux") else []),
              "-I", str(root / "App")]
     core = root / "App/app/aprs"
-    for source, additions in [("test_core", ["aprs_log.c", "aprs_watch.c"]), ("test_samples", ["aprs_rx.c"])]:
+    for source, additions in [("test_core", ["aprs_log.c", "aprs_watch.c"]), ("test_samples", ["aprs_rx.c"]), ("test_store", ["aprs_store.c", "aprs_log.c"])]:
         executable = temp / source
-        subprocess.run([*flags, str(Path(__file__).parent / (source + ".c")),
+        subprocess.run([*flags, "-DAPRS_STORE_HOST_TEST", str(Path(__file__).parent / (source + ".c")),
                         str(core / "aprs_core.c"), *[str(core / x) for x in additions],
                         str(root / "App/driver/crc.c"),
                         "-o", str(executable)], check=True)
-        if source == "test_core":
+        if source != "test_samples":
             subprocess.run([str(executable)], check=True)
         else:
             for mode in ("raw", "std"):

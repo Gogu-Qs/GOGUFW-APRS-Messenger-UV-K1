@@ -207,7 +207,13 @@ enable_feature(ENABLE_GOGUFW_APRS_CORE
     app/aprs/aprs_rx.c
     app/aprs/aprs_log.c
     app/aprs/aprs_watch.c
+    app/aprs/aprs_store.c
+    app/aprs/aprs_service.c
+    app/aprs/aprs_ui.c
 )
+if(ENABLE_GOGUFW_APRS_CORE)
+    set_source_files_properties(app/aprs/aprs_service.c app/aprs/aprs_core.c app/aprs/aprs_store.c app/aprs/aprs_ui.c PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions;-fno-jump-tables")
+endif()
 
 # ---- CUSTOM MODS ----
 

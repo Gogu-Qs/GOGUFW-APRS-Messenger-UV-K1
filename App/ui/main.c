@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -2406,13 +2409,17 @@ void UI_DisplayMain(void)
             else
                 GUI_DisplaySmallest(String, 110, line == 0 ? 17 : 49, false, true);
         } else {
+            #ifndef ENABLE_GOGUFW_APRS_CORE
             const uint8_t fskIconX = gSetting_set_gui
                                    ? VFO_TINY_FSK_ICON_X
-                                   : VFO_CLASSIC_FSK_ICON_X;
+                                    : VFO_CLASSIC_FSK_ICON_X;
+            #endif
             if (IS_MR_CHANNEL(vfoInfo->CHANNEL_SAVE)) {
-                if (!vfoInfo->NO_FSK_TX)
+#ifndef ENABLE_GOGUFW_APRS_CORE
+                if (!vfoInfo->CHANNEL_POLICY_BIT7)
                     FW_ASSETS_Read(BITMAP_FskTx, policyLine + fskIconX,
                                    sizeof(BITMAP_FskTx));
+#endif
                 if (gEeprom.ROGER != ROGER_MODE_OFF && !vfoInfo->NO_ROGER)
                     FW_ASSETS_Read(BITMAP_NoRoger, policyLine + VFO_ROGER_ICON_X,
                                    LCD_WIDTH - VFO_ROGER_ICON_X);

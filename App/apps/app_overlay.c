@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#endif
 /* Copyright 2026 Armel F4HWN
  * https://github.com/armel
  *
@@ -2493,6 +2496,9 @@ uint8_t gAppLastSlot;
 
 uint8_t APP_LaunchOverlay(uint8_t slot)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    APRS_ServiceOverlayBegin();
+#endif
 #ifdef ENABLE_MESSENGER
     /* Vault initialization can use the sector cache. Finish it before loading
      * overlay code so the callsign callback only needs to read. */

@@ -38,6 +38,9 @@ enum GUI_DisplayType_t
     DISPLAY_RXTX_LOG,
 #endif
 
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    DISPLAY_APRS,
+#endif
 #ifdef ENABLE_MESSENGER
     DISPLAY_MESSENGER,
 #endif

@@ -1,3 +1,6 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_ui.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -776,6 +779,9 @@ static void MAIN_Key_EXIT(bool bKeyPressed, bool bKeyHeld)
 
 static void MAIN_Key_MENU(bool bKeyPressed, bool bKeyHeld)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(!bKeyPressed&&!bKeyHeld&&gWasFKeyPressed){gWasFKeyPressed=false;APRS_UI_Open();return;}
+#endif
 #ifdef ENABLE_MESSENGER
     if (!bKeyHeld && !bKeyPressed && gWasFKeyPressed) {
         gWasFKeyPressed = false;

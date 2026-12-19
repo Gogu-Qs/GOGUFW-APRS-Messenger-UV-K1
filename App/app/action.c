@@ -1,3 +1,7 @@
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_service.h"
+#include "app/aprs/aprs_ui.h"
+#endif
 /* Copyright 2023 Dual Tachyon
  * https://github.com/DualTachyon
  *
@@ -93,6 +97,9 @@ static void ACTION_1750(void);
 
 inline static void ACTION_ScanRestart() { ACTION_Scan(true); };
 
+#ifdef ENABLE_GOGUFW_APRS_CORE
+static void ACTION_AprsLog(void){APRS_UI_OpenLog();}
+#endif
 #ifdef ENABLE_MESSENGER
 static void ACTION_Messenger(void)
 {
@@ -185,6 +192,9 @@ static void (*const action_opt_table_asset[ACTION_OPT_LEN])(void) FW_ASSET = {
 #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
     [ACTION_OPT_TONECALL] = &ACTION_ToneCall,
 #endif
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    [ACTION_OPT_HEARD] = ACTION_AprsLog,
+#endif
 #ifdef ENABLE_MESSENGER
     [ACTION_OPT_MESSENGER] = &ACTION_Messenger,
     [ACTION_OPT_HEARD] = &ACTION_Heard,
@@ -237,7 +247,7 @@ static action_handler_t ACTION_GetHandler(uint8_t action)
 #ifndef ENABLE_FEAT_F4HWN_FOXHUNT
         case ACTION_OPT_FOXHUNT:  shortcut = APP_SHORTCUT_FOXHUNT;  break;
 #endif
-#ifndef ENABLE_FEAT_F4HWN_BEACON
+#if !defined(ENABLE_FEAT_F4HWN_BEACON) && !defined(ENABLE_GOGUFW_APRS_CORE)
         case ACTION_OPT_BEACON:   shortcut = APP_SHORTCUT_BEACON;   break;
 #endif
 #if defined(ENABLE_FEAT_F4HWN_OVERLAY_BEAM) && !defined(ENABLE_FEAT_F4HWN_BEAM)
@@ -647,7 +657,9 @@ void ACTION_FoxHunt(void)
 #if defined(ENABLE_FEAT_F4HWN_BEACON) || defined(ENABLE_FEAT_F4HWN_OVERLAY_APPS)
 void ACTION_Beacon(void)
 {
-#ifdef ENABLE_FEAT_F4HWN_BEACON
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    APRS_ServiceBeacon();gUpdateDisplay=true;
+#elif defined(ENABLE_FEAT_F4HWN_BEACON)
     APP_RunBeacon();
     GUI_SelectNextDisplay(DISPLAY_MAIN);
 #else
