@@ -1,0 +1,14 @@
+PASS: hidden APRS watch, dwell/hold, forced RF release, PTT preemption
+PASS: addresses, 67-char SMS, SSID/FCS, ACK peer/ID, profile/filter, beacon, power-cut-safe ring log
+Bell 202 synthesized audio mode=raw
+PASS: 5 distinct frames, 2 addressed SMS (direct + iGate), position/status, rejects bad FCS
+Bell 202 synthesized audio mode=std
+PASS: 5 distinct frames, 2 addressed SMS (direct + iGate), position/status, rejects bad FCS
+PASS: independent v0.2.3 on-flash layout fixture and compaction
+PASS: all four message/private combinations, exact SSID, iGate, no flash writes/erases for rejected packets, unread+beep survive preview, idle-only trigger, legacy filter migration
+PASS: independent Position/Mic-E/NMEA/Other filters, all 16 combinations, zero rejected writes, legacy settings migration
+PASS: CHIRP profile wire, exact readback, persisted settings and CALLTX, invalid input, interrupted write, retained Inbox and Log
+PASS: boot-local age, ordering, read and ACK stability, restart OLD, age saturation
+PASS: persistent profile, SMS, vault rotation, interrupted commit, 64-packet log, address bounds, foreign vault protection
+PASS: 188 symbols, 16 clear compass directions, long descenders and text gaps, bold preview values, compact log, RAW/GeoNav/reply/lock, malformed and maximum packets, LCD bounds
+PASS: CHIRP driver import (stubs), all APRS fields/188 symbols/13 filters, validation, virtual alias, merge, readback, wrong-firmware guard

@@ -1,0 +1,10 @@
+PASS: hidden APRS watch, dwell/hold, forced RF release, PTT preemption
+PASS: addresses, 67-char SMS, SSID/FCS, ACK peer/ID, profile/filter, beacon, power-cut-safe ring log
+Bell 202 synthesized audio mode=raw
+test_samples: /workspace/scratch/64ff06c8f153/GOGUFW-APRS-Rebuild/tests/aprs/test_samples.c:42: main: Assertion `count == 5u && addressed == 2u && positions == 1u && statuses == 1u && third == 1u && APRS_RxDropped() == 0u' failed.
+Traceback (most recent call last):
+  File "/workspace/scratch/64ff06c8f153/GOGUFW-APRS-Rebuild/tests/aprs/run.py", line 49, in <module>
+    subprocess.run([str(executable)], input=audio, check=True)
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/subprocess.py", line 571, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/tmp/tmp7wypj5e3/test_samples']' died with <Signals.SIGABRT: 6>.

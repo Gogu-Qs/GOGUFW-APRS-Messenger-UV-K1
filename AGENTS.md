@@ -3,14 +3,14 @@
 ## Görev ve taban
 - Kullanıcı Gökhan, GOGUFW geliştiricisi. Bu proje ana GOGUFW projesinden ayrı bir APRS Messenger firmware'idir; diğer firmware projelerine izinsiz değişiklik uygulama.
 - Hedef: Quansheng UV-K1 / UV-K5 V3, GOGUFW 5.1.0 / F4HWN 7.0.0 tabanı; MultiBoot slotuna uygun paket. UV-K5 V1/V2 veya UV-K10 için aynı imajı üretme.
-- Teslim edilen son sürüm v0.3.2; branch `aprs-rebuild`, commit `24afa615d614e23ecc1b70d45f51950d4cddbb9d`. Bundle bu commit'e kadar gerçek Git geçmişini içerir.
+- Teslim edilen son sürüm v0.3.3; branch `aprs-rebuild`, firmware kaynak commit'i `252dbfbd0e0c1e61acc288f5b761793503e68602`. Bu handoff, önceki v0.3.2 Codex dalını ve v0.3.3 düzeltme commit'ini birleştirir. Release çıktıları ve AGENTS.md ek commit'tedir; firmware kaynakları değişmemiştir.
 - ÖNEMLİ: İlk v0.1.0 kaynak ağacının tamamı geri kazanılamadı. v0.3.0'dan itibaren eldeki yedekler, önceki yamalar ve v0.2.3 disk yerleşimiyle yeniden oluşturulan bir kaynak ağacı var. Bu geçmişteki tüm sürümlerin birebir kaynağı değildir. `APRS-REBUILD.md` güncel devir notlarıdır; `APRS_MESSENGER_PLAN.md` eski plan olup bazı maddeleri artık geçersizdir. Güncel kod, bu dosya ve son kullanıcı istekleri önceliklidir.
-- v0.3.2 ARM derlemesi ve host testleri geçti; fiziksel telsiz üzerinde v0.3.2 henüz doğrulanmadı. Önce mevcut durumu derle, test et ve kullanıcıya gerçek doğrulama kapsamını söyle.
+- v0.3.3 ARM derlemesi, host protokol, kalıcı hafıza, UI ve CHIRP regresyon testleri geçti. Kullanıcı v0.3.1'de normal APRS RX bildirdi; v0.3.2'de ilk yüklemeden sonra yeşil LED yanıyor ancak paket çözülemiyor, kapatıp açınca düzeliyordu. v0.3.3'ün telsizde ilk açılış testi henüz kullanıcı tarafından doğrulanmadı. Önce mevcut durumu derle, test et ve gerçek doğrulama kapsamını söyle.
 
 ## Değişmez çalışma kuralları
 1. Kaynak kodunu koru. Git durumunu, branch'i ve HEAD'i incele; kullanıcının mevcut değişikliklerini ezme, reset/clean ile silme. Her doğrulanmış aşamayı commit et, sürüm başına kaynak ZIP ve tam Git bundle oluştur veya kullanıcının mevcut Git yedekleme düzenini uygula. İzin olmadan uzak depoya push/yayınlama yapma.
 2. Kullanıcıya sormadan özellik kapatma, yeni lisans/marka/arayüz değişikliği yapma. Gereksiz kod ve asset'leri mümkünse optimize et; özellik fedası gerekecekse seçenekleri ve beklenen bellek kazancını önce kullanıcıya sun.
-3. Firmware genelinde dahili flash son derece kısıtlı. Mümkün olduğunda salt okunur tablolar, ikonlar, metinler ve pusula bitmap'leri `FW_ASSET` ile harici firmware asset pack'te; kod ve interrupt/overlay için güvenli erişim desenini koru. Yeni RAM tamponu, stack yükü ve flash harcamasını ölç. Asset taşımak için tüm overlay ya da çalışma zamanı belleğini plansız değiştirme.
+3. Firmware genelinde dahili flash son derece kısıtlı. Mümkün olduğunda salt okunur tablolar, ikonlar, metinler ve pusula bitmap'leri `FW_ASSET` ile harici firmware asset pack'te; kod ve interrupt/overlay için güvenli erişim desenini koru. Yeni RAM tamponu, stack yükü ve flash harcamasını ölç. Asset taşımak için tüm overlay ya da çalışma zamanı belleğini plansız değiştirme. ÖNEMLİ istisna: v0.3.3'te APRS RX modeminin 56 B correlation/cosines tablosu dahili flash'a bilerek taşındı. İlk boot sırasında harici asset henüz yüklenmemiş/valid değilken FW_ASSETS_Read sıfır veriyordu, modem bu sıfırları RAM'de tutuyordu; yeşil RX LED çalışıp paket çözülemiyordu. Sonradan asset yüklenmesi bu tabloyu yenilemiyordu. Modem başlangıcını asset geçerliliğine yeniden bağımlı yapma. tests/aprs/test_samples.c ve run.py invalid asset başlangıcı regresyonunu test ediyor; eski sürüm bu senaryoda fail, v0.3.3 pass.
 4. Diğer MultiBoot slotlarıyla ortak harici flash verilerini, kanal ayarlarını, RF kalibrasyonunu ve CHIRP protokolünü bozma. Eski kayıtları silmeden migration ve güç kesintisine dayanıklılık testleri yap. Yükleme yapmadan önce kullanıcıdan talimat al; donanım testi yapmadıysan yapıldı deme.
 5. Her sürüm sonunda link edilmiş FLASH/RAM, paketli asset boyutu ve kalan alanı bayt olarak raporla. ELF, MAP ve MultiBoot paketini kontrol et; hash ve kaynak commit'i kaydet.
 
@@ -40,15 +40,15 @@
 - F uzun basış tuş kilidi/auto-lock APRS ekranlarında kullanıcıyı mahsur bırakmasın. Normal tuş kilidi davranışını sürdür veya APRS UI süresince güvenli şekilde engelle.
 
 ## Korunacak seçenekler ve alan sınırları
-- v0.3.2 APRS preset `ENABLE_GOGUFW_APRS_CORE=ON`; devre dışı: eski Messenger/FSK resident, VOX, RF Log Lite, RXTX Log K5Viewer, K5Viewer, SetFont, AirCopy, Beam ve overlay Beam. Bağımsız overlay Broadcast FM ve diğer overlay uygulamalarını izinsiz kaldırma. Ana kaynak ağacında karşılaştırma için kalan eski fonksiyonlar olabilir; bunların APRS imajına linklenmemesini, menü ve CHIRP'te gösterilmemesini kontrol et. Gerçek derleme seçeneği `CMakePresets.json`; başka edition'ların seçeneklerine dokunma.
-- Gönderilen v0.3.2: dahili FLASH 120736/120832 B (96 B boş), asset pack 16092/16384 B (292 B boş), RAM 14432/16384 B statik (1952 B stack/çalışma zamanı dahil kalan, gerçek stack payı testi gerekir). Package 136844 B. Bu sınırları aşma.
+- v0.3.3 APRS preset `ENABLE_GOGUFW_APRS_CORE=ON`; devre dışı: eski Messenger/FSK resident, VOX, RF Log Lite, RXTX Log K5Viewer, K5Viewer, SetFont, AirCopy, Beam ve overlay Beam. Bağımsız overlay Broadcast FM ve diğer overlay uygulamalarını izinsiz kaldırma. Ana kaynak ağacında karşılaştırma için kalan eski fonksiyonlar olabilir; bunların APRS imajına linklenmemesini, menü ve CHIRP'te gösterilmemesini kontrol et. Gerçek derleme seçeneği `CMakePresets.json`; başka edition'ların seçeneklerine dokunma.
+- Gönderilen v0.3.3: dahili FLASH 120792/120832 B (40 B boş), asset pack 16036/16384 B (348 B boş), RAM 14432/16384 B statik (1952 B stack/çalışma zamanı dahil kalan, gerçek stack payı testi gerekir). Package 136844 B. Bu sınırları aşma.
 - `App/gogufw_storage.h` fiziksel harici adreslerin otoritesi:
   - eski FSK 0x1B2000–0x1B5FFF dokunulmaz;
   - APRS journal A/B 0x1B6000–0x1B9FFF: 2 × 8 KiB;
   - packet ring 0x1BA000–0x1C1FFF (64 kayıt);
   - guard 0x1C2000'dan itibaren; diğer asset/app/slot alanlarına taşma yasak.
   - v0.2.3 uyumlu journal magic 0x41505232, 144 B header, record magic 0x41505332, stride 128 B, body 92 B, order 88. Log APL1, header 22 B, stride 352 B. Ayrıntılar APRS-REBUILD.md.
-- CHIRP: root'taki `GOGUFW_APRS_Messenger_v0.3.1_chirp_module.py` v0.3.2 ile uyumlu. UART/USB EEPROM virtual alias 0xF000 (128 B), fiziksel flash değildir. Exact readback, yanlış firmware/partial/invalid write engeli; profili power-safe journal ile kaydet. Kanal ABI, reserved offsets, side-key action ID, diğer edition'ların ayarlarını bozma. Eski NoFSK ve Messenger ayarlarını yeni CHIRP APRS ekranında göstermemeye dikkat et.
+- CHIRP: root'taki `GOGUFW_APRS_Messenger_v0.3.1_chirp_module.py` v0.3.3 ile uyumlu. UART/USB EEPROM virtual alias 0xF000 (128 B), fiziksel flash değildir. Exact readback, yanlış firmware/partial/invalid write engeli; profili power-safe journal ile kaydet. Kanal ABI, reserved offsets, side-key action ID, diğer edition'ların ayarlarını bozma. Eski NoFSK ve Messenger ayarlarını yeni CHIRP APRS ekranında göstermemeye dikkat et.
 
 ## Kaynak haritası
 - `App/app/aprs/aprs_service.c`: resident RF/ADC/TIM2, hidden watch, TX/ACK ve notice/preview interrupt; `aprs_receive.inc`: filtre, mesaj, duplicate, kayıt, preview.
@@ -69,11 +69,14 @@ ASAN_OPTIONS=detect_leaks=0 python3 tests/aprs/run.py
 sh tests/aprs/view/run-view-tests.sh
 python3 tests/aprs/test_chirp_module.py
 ```
-UI test script'i Linux `-no-pie` kullanıyor; macOS clang kabul etmezse platforma göre bu bayrağı koşullu yap, testin kendisini/sanitizer'ları kapatma. Mac üzerinde henüz bu komutlar çalıştırılmadı. Derleme çıktısı `build/GOGUFW-aprs-baseline/gogufw.aprs.0.3.2.bin`; `.image.bin` tek başına yükleme dosyası değildir. Pack doğrulaması `FWAT` trailer/CRC, FWA1 payload CRC ve ELF build ID, MultiBoot RAM stub izolasyonu. Yeni sürümde version/target/preset'i tutarlı değiştir.
-Önceki paket SHA256: `05a5bfcb59d919de71ccc2fb7434ef034aee0e75ac31ec6d06ec10cde0c61884`. Farklı toolchain çıktı hash'ini/kullanımı değiştirebilir; yalnız hash farkıyla bozuk ilan etme.
+UI test script'i Linux `-no-pie` kullanıyor; macOS clang kabul etmezse platforma göre bu bayrağı koşullu yap, testin kendisini/sanitizer'ları kapatma. Mac üzerinde henüz bu komutlar çalıştırılmadı. Derleme çıktısı `build/GOGUFW-aprs-baseline/gogufw.aprs.0.3.3.bin`; `.image.bin` tek başına yükleme dosyası değildir. Pack doğrulaması `FWAT` trailer/CRC, FWA1 payload CRC ve ELF build ID, MultiBoot RAM stub izolasyonu. Yeni sürümde version/target/preset'i tutarlı değiştir.
+v0.3.3 paket SHA256: `f2f29f2baa054df84a596f53a470d1a90bd9688ce7c5078dcfc56f29621426ed`. Farklı toolchain çıktı hash'ini/kullanımı değiştirebilir; yalnız hash farkıyla bozuk ilan etme.
 
 ## İlk iş / test beklentisi
-1. Handoff branch HEAD (v0.3.2 commit'i üzerine yalnızca bu doküman eklenmiştir) ve çalışma ağacını doğrula; Mac'in toolchain ve fiziksel proje konumunu bul. Bu devir dokümanı gerçek Git geçmişinin yerine geçmez.
-2. v0.3.2'yi özellik değiştirmeden yeniden derle. Flash/RAM/asset ve host regresyon testlerini raporla. Cihaz testi alınmadan bütün özellikler donanımda çalışıyor deme.
+1. Handoff branch HEAD (release commit'i ve önceki handoff geçmişi korunarak devir dokümanı ile release arşivi eklenmiştir) ve çalışma ağacını doğrula; Mac'in toolchain ve fiziksel proje konumunu bul. Bu devir dokümanı gerçek Git geçmişinin yerine geçmez.
+2. v0.3.3'ü özellik değiştirmeden yeniden derle. Flash/RAM/asset ve host regresyon testlerini raporla. Cihaz testi alınmadan bütün özellikler donanımda çalışıyor deme.
 3. Kullanıcının sonraki taleplerini mevcut fonksiyonlar üzerinde noktasal düzelt. Yeni ekranlar için gerçek 128×64 framebuffer render'larını, uzun metin, descender, tüm semboller, 16 pusula yönü, normal/boş/maximum/malformed packet, private filter, reboot/age, gerçek AX.25 ACK, interrupted write ve overlay/QTH testlerini koru.
-4. Donanım test listesi: private TA4CCG-6 → TA4CCG-3 (ID 0/1 tekrar da dahil), private+weather filtre kombinasyonu, ses/LED/zarf ve ACK, preview 10s ve erken iptal, menu/position kaydı, F1/F2 beacon, normal A/B ses ve PTT, RX overlay/kilit, PowerSave, Log 64 ve yeniden başlatma OLD, GeoNav return ve CHIRP upload/readback.
+4. Donanım test listesi: MultiBoot ilk kurulum/asset yükleme sonrası yeniden başlatmadan APRS RX (v0.3.3 hotfix), private TA4CCG-6 → TA4CCG-3 (ID 0/1 tekrar da dahil), private+weather filtre kombinasyonu, ses/LED/zarf ve ACK, preview 10s ve erken iptal, menu/position kaydı, F1/F2 beacon, normal A/B ses ve PTT, RX overlay/kilit, PowerSave, Log 64 ve yeniden başlatma OLD, GeoNav return ve CHIRP upload/readback.
+
+## Doğrulanmış release dosyaları
+- `release/v0.3.3/` içinde derlenmiş MultiBoot BIN, ELF, MAP, derleme/test kayıtları ve SHA256 ile kaynak commit kimliği bulunur. Bunlar kaynak commit'inden alınmış çıktılardır; yeni kod düzenlemelerinden sonra yeniden üret. Mac'te derlemeden bu paket dosyasının değiştiğini varsayma.
