@@ -115,8 +115,9 @@ static void view_position(const geonav_handoff_t *target,const uint8_t *p,bool m
     view_coord(b,target->lat_cas,false);tiny(b,0,27);
     view_coord(b,target->lon_cas,true);tiny(b,0,33);
     if(p){
-        symbol_preview(p[mic?7:8],p[mic?6:18],70,28);
-        const uint8_t *comment=p+(mic?8:19);
+        bool c=!mic&&compressed_position(p);
+        symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],70,28);
+        const uint8_t *comment=p+(mic?8:c?13:19);
         unsigned n=end-comment;
         if(n>17)n=17;
         memcpy(b,comment,n);b[n]=0;tiny(b,0,39);

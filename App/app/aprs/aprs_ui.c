@@ -65,6 +65,64 @@ static void wrap(const char *s,uint16_t len,bool normal,bool icon)
         s+=n;len-=n;
     }
 }
+/* Same labels as the installed APRS Edit overlay. The full bitmap table
+   remains available for symbols outside that overlay's curated list. */
+static const struct {uint8_t code; char name[15];} symbol_names[] FW_ASSET={
+    {2,"DIGI"},
+    {5,"HF GATEWAY"},
+    {6,"SMALL ACFT"},
+    {12,"VHF HOUSE"},
+    {13,"X"},
+    {15,"CIRCLE"},
+    {25,"FIRE"},
+    {26,"CAMPGROUND"},
+    {27,"MOTORCYCLE"},
+    {29,"CAR"},
+    {36,"EYE"},
+    {40,"TCP/IP"},
+    {42,"SCHOOL"},
+    {46,"BALLOON"},
+    {47,"POLICE"},
+    {48,"QUAKE"},
+    {49,"REC VEHICLE"},
+    {51,"SSTV"},
+    {52,"BUS"},
+    {53,"ATV"},
+    {54,"NWS SITE"},
+    {55,"HELICOPTER"},
+    {56,"SAILBOAT"},
+    {58,"PERSON"},
+    {61,"LARGE ACFT"},
+    {62,"WEATHER STN"},
+    {63,"DISH ANTENNA"},
+    {64,"AMBULANCE"},
+    {65,"BICYCLE"},
+    {69,"FIRE TRUCK"},
+    {73,"JEEP"},
+    {74,"TRUCK"},
+    {76,"MIC-E REPEATER"},
+    {81,"REPEATER"},
+    {82,"POWERED SHIP"},
+    {85,"VAN"},
+    {88,"YAGI"},
+    {96,"OVERLAY DIGI"},
+    {99,"OVERLAY GATE"},
+    {106,"HF HOUSE"},
+    {109,"OVERLAY CIRCLE"},
+    {150,"RADIOS/DEVICES"},
+    {155,"ALT AIRCRAFT"},
+    {156,"WX DIGI"},
+    {158,"ARES"},
+    {166,"INDOOR DIGI"},
+};
+static void symbol_name(uint8_t index,char *b)
+{
+    for(uint8_t i=0;i<sizeof symbol_names/sizeof symbol_names[0];i++){
+        uint8_t c;FW_ASSETS_Read(&symbol_names[i].code,&c,1);
+        if(c==index){FW_ASSETS_ReadStr(b,symbol_names[i].name,15);return;}
+    }
+    b[0]=0;
+}
 static bool symbol_preview(uint8_t table,uint8_t code,uint8_t sx,uint8_t sy)
 {
     if(code<'!'||code>'~')return false;
@@ -73,14 +131,17 @@ static bool symbol_preview(uint8_t table,uint8_t code,uint8_t sx,uint8_t sy)
     if(table=='Y'&&code=='Y')index=189;
     uint16_t offset;
     FW_ASSETS_Read(&symbol_offsets[index],&offset,sizeof(offset));
-    uint8_t bytes[30];FW_ASSETS_Read(symbol_data+offset,bytes,sizeof(bytes));
+    uint8_t bytes[30]={0};
+    if(offset>=sizeof symbol_data)return false;
+    unsigned len=sizeof symbol_data-offset;FW_ASSETS_Read(symbol_data+offset,bytes,len<sizeof bytes?len:sizeof bytes);
     const uint8_t *p=bytes;
     uint16_t r=0;
     for(uint8_t y=0;y<15;){
+        if(p>=bytes+sizeof(bytes))return false;
         uint8_t a=*p++,n=1;
-        if(a&128)r=(a&127)|((uint16_t)*p++<<7);
+        if(a&128){if(p>=bytes+sizeof bytes)return false;r=(a&127)|((uint16_t)*p++<<7);}
         else if(a>=112)n=a-111;
-        else FW_ASSETS_Read(&symbol_rows[a],&r,sizeof(r));
+        else {if(a>=sizeof symbol_rows/sizeof symbol_rows[0])return false;FW_ASSETS_Read(&symbol_rows[a],&r,sizeof(r));}
         while(n--&&y<15){
             for(uint8_t x=0;x<15;x++)if(r&(1u<<x))UI_DrawPixelBuffer(gFrameBuffer,sx+x,sy+y,true);
             y++;
@@ -105,10 +166,23 @@ static const uint8_t *packet_position(const APRS_LogRecord *r,const APRS_PacketI
         if(!k||k>=n||k>9||(p[k]!='!'&&p[k]!='_'))return NULL;
         p+=k+1;n-=k+1;
     }else if(t!='!'&&t!='=')return NULL;
-    return n>=19&&p[4]=='.'&&p[14]=='.'?p:NULL;
+    if(n>=19&&p[0]>='0'&&p[0]<='9'&&p[4]=='.'&&p[14]=='.')return p;
+    if(n>=13&&(p[0]=='/'||p[0]=='\\'||(p[0]>='A'&&p[0]<='Z')||(p[0]>='a'&&p[0]<='j'))){
+        for(uint8_t i=1;i<=8;i++)if(p[i]<33||p[i]>123)return NULL;
+        return p;
+    }
+    return NULL;
 }
+static bool compressed_position(const uint8_t *p){return p[0]<'0'||p[0]>'9';}
 static bool position_coordinates(const uint8_t *p,int32_t *lat,int32_t *lon)
 {
+    if(compressed_position(p)){
+        uint32_t a=0,b=0;for(uint8_t i=1;i<=4;i++){a=a*91+p[i]-33;b=b*91+p[i+4]-33;}
+        uint32_t y=(uint32_t)(((uint64_t)a*4059025182u+0x80000000u)>>32);
+        uint32_t x=(uint32_t)(((uint64_t)b*4059025182u+0x40000000u)>>31);
+        if(y>64800000u||x>129600000u)return false;
+        *lat=32400000-(int32_t)y;*lon=(int32_t)x-64800000;return true;
+    }
     for(uint8_t h=0;h<2;h++){
         const uint8_t *r=p+9u*h;uint32_t deg=0,n=0;
         for(uint8_t k=0;k<7u+h;k++){
@@ -276,6 +350,7 @@ bool APRS_UI_MenuDraw(uint8_t item,char *b,bool editing)
         snprintf(b,4,"%c%c",v>=94?'\\':'/','!'+v%94);
         UI_PrintStringSmallBold(b,50,127,1);
         symbol_preview(b[0],b[1],82,20);
+        symbol_name(v,b);if(*b)tiny(b,52,40);
         if(editing){snprintf(b,16,"%u/188",(unsigned)v+1);UI_GOGU_DrawHeader(NULL,b);}
         return true;
     case SSID:snprintf(b,4,"%u",(unsigned)v);break;
@@ -476,10 +551,10 @@ static void draw_log_packet(bool preview)
     bool wx_valid=false;
     if(payload<end&&*payload=='_'&&end-payload>=9)
         wx_valid=view_weather_parse(payload+9,end,&wx);
-    else if(pos&&!mic&&pos[18]=='_')
+    else if(pos&&!mic&&!compressed_position(pos)&&pos[18]=='_')
         wx_valid=view_weather_parse(pos+19,end,&wx);
     if(wx_valid&&(!geo||preview||!page)){
-        view_weather(&wx,b,pos?pos[8]:'/', '_');
+        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_');
     }else if(geo){
         view_position(&target,pos,mic,end,b);
     }else if(end-payload>=11&&payload[0]==':'&&payload[10]==':'){
@@ -492,7 +567,7 @@ static void draw_log_packet(bool preview)
     }else{
         /* Unhandled or ambiguous packet types remain readable. */
         view_text(payload,end-payload,18,preview?6:4,b,false,pos!=NULL);
-        if(pos)symbol_preview(pos[mic?7:8],pos[mic?6:18],113,18);
+        if(pos){bool c=!mic&&compressed_position(pos);symbol_preview(pos[mic?7:c?0:8],pos[mic?6:c?9:18],113,18);}
     }
     if(!preview){
         packet_pages=wx_valid&&geo?2:1;

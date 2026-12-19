@@ -121,6 +121,14 @@ int main(void){
     APRS_SettingsDefaults(&gAprsSettings);gAprsSettings.enabled=true;strcpy(gAprsSettings.callsign,"TA4CCG");gAprsSettings.ssid=3;
     const char *d="3959800323500";for(unsigned i=0;i<13;i++)gAprsSettings.position[i]=d[i]-'0';gAprsSettings.position_valid=true;
     position();
+    /* Every standard symbol must decode within its asset and LCD bounds. */
+    for(unsigned i=0;i<188;i++){UI_DisplayClear();assert(symbol_preview(i<94?'/':'\\','!'+i%94,80,20));}
+    UI_DisplayClear();gSubMenuSelection='['-'!';char symbol_label[34];assert(APRS_UI_MenuDraw(SYMBOL,symbol_label,true));assert(strstr(drawn,"PERSON"));
+    char compressed[32]="!/!!!!!!!![!!!Compressed";
+    uint32_t a=(uint32_t)((90.0-37.775)*380926),b=(uint32_t)((180.0+30.5166667)*190463);
+    for(int i=5;i>=2;i--){compressed[i]=33+a%91;a/=91;compressed[i+4]=33+b%91;b/=91;}
+    log_frame("TA4CMP",compressed);
+    APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&strstr(drawn,"LON E030 31.00'")&&!strcmp(footer_c,"1: GeoNav"));
     log_frame("TA4WX","_12191200c315s007g011t065h62b10172");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
     assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"WIND 11km/h")&&strstr(drawn,"315 deg")&&strstr(drawn,"PRESS 1017.2hPa"));snapshot("weather.pgm");
