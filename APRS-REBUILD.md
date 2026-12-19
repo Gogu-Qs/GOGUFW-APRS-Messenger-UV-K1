@@ -60,3 +60,15 @@ tests exercise the actual firmware's profile import/export and interruption.
   cutting the preview short; exiting idle main display still dismisses it.
 - No EEPROM, journal, packet ring, CHIRP protocol or filter changes.
   The v0.3.1 CHIRP module remains compatible.
+
+## v0.3.3 — RX initialization hotfix
+- The asset loader returns zero bytes when a new firmware first boots before
+  its external asset pack has been uploaded and validated. The resident modem
+  previously copied its 56-byte correlation table then and did not reload it
+  on subsequent asset validation. Carrier detection and RX LED could still
+  work, but AFSK demodulation could not. Reproduced with the host sample test
+  mocking invalid assets; the unpatched decoder fails that test.
+- Keep only the 56 essential modem coefficients in internal read-only flash
+  and initialize the decoder independently of the asset loader. Display
+  assets stay external. No changes to filters, RF watch, UI, persistent
+  records or CHIRP. Hardware confirmation on the affected radio is pending.

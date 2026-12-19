@@ -1,6 +1,5 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 #include "aprs_rx.h"
-#include "fw_assets.h"
 #include <stddef.h>
 #include <string.h>
 #include "../../apps/aprsmsg/aprsmsg_frame.h"
@@ -20,7 +19,9 @@ static uint32_t samples, dropped, last_sample, last_hash;
 static uint16_t last_length;
 static bool have_last;
 
-static const int8_t cosines[56] FW_ASSET = {
+/* Essential modem coefficients must be available even on the first boot
+ * before UV Studio uploads/validates the new slot's external assets. */
+static const int8_t cosines[56] = {
     127, 90, 0, -90, -127, -90, 0, 90,
     127, 17, -123, -49, 110, 77, -90, -101, 64, 117, -33, -126,
     0, 126, 33, -117, -63, 101, 90, -77, -110, 49, 123, -17,
@@ -44,8 +45,8 @@ void APRS_RxInit(void)
 {
     first = count = 0;
     samples = dropped = 0;
-    /* External asset reads only here, never from the sample ISR. */
-    FW_ASSETS_COPY((uint8_t *)&dem + offsetof(dem_t,cm), cosines);
+    /* No dependency on runtime asset validity; no flash reads in the ISR. */
+    memcpy((uint8_t *)&dem + offsetof(dem_t,cm), cosines, sizeof(cosines));
     APRS_RxDiscontinuity();
 }
 
