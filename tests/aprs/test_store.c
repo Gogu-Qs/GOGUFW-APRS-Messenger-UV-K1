@@ -53,7 +53,7 @@ static void test_receive(void)
         assert(APRS_PacketLogCount()==((mode&1)!=0)+((mode&2)!=0));
         assert(APRS_StoreCount(APRS_INBOX)==(mode&2?1:0));
         assert(APRS_StoreUnread()==((mode&2)!=0)&&unread==((mode&2)!=0)&&beep_pending==((mode&2)!=0));
-        if(mode&2){assert(gUpdateStatus&&notice_until==12000&&gBatterySaveCountdown_10ms==1010u&&!gSchedulePowerSave&&preview_light&&ack_expires);}
+        if(mode&2){assert(gUpdateStatus&&notice_until==10000&&gBatterySaveCountdown_10ms==810u&&!gSchedulePowerSave&&preview_light&&ack_expires);}
         else assert(w==writes&&e==erases&&!ack_expires);
 
         // No preview outside idle main display, even if a packet is allowed.

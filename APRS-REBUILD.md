@@ -77,6 +77,10 @@ tests exercise the actual firmware's profile import/export and interruption.
 - Native macOS Clang host tests now omit ELF-only section attributes and the
   Linux-only `-no-pie` option. Firmware cross-build section placement is
   unchanged; the first-boot RX coefficients remain in internal flash.
+- When UV Studio validates a newly written asset pack for the running slot,
+  the resident APRS decoder is reinitialized immediately; a power cycle is
+  no longer required to begin receiving. AppPrev now remains visible for
+  eight seconds instead of ten.
 - APRS Log position and weather values use the same bold emphasis as AppPrev.
   Weather details use two footer-safe pages. Long structured packet text uses
   short F for `F:1/N` pages; `*` remains the structured/RAW toggle, and RAW

@@ -30,9 +30,9 @@ __attribute__((noinline)) static void accept(const APRS_Frame *f,int16_t rssi,ui
     if(!allowed)return;
     if(APRS_PacketLogAppend(f,APRS_ClockSeconds(),gAprsSettings.frequency_khz,rssi)&&
            (gAprsSettings.filter&APRS_PREVIEW_BIT)&&preview_idle()&&(!notice_until||failure_reason==ST_PREVIEW)){
-            failure_reason=ST_PREVIEW;notice_until=now+10000u;gUpdateStatus=true;
-            /* Keep the idle display awake through the ten-second deadline. */
-            gBatterySaveCountdown_10ms=1010u;gSchedulePowerSave=false;
+            failure_reason=ST_PREVIEW;notice_until=now+8000u;gUpdateStatus=true;
+            /* Keep the idle display awake through the eight-second deadline. */
+            gBatterySaveCountdown_10ms=810u;gSchedulePowerSave=false;
             if(gAprsSettings.filter&APRS_PREVIEW_LIGHT){
                 preview_light=true;BACKLIGHT_SetBrightness(gEeprom.BACKLIGHT_MAX);
             }

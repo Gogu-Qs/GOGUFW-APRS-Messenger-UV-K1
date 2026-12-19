@@ -25,6 +25,7 @@
 #endif
 #include "app/uart.h"
 #ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_rx.h"
 #include "app/aprs/aprs_store.h"
 #include "app/aprs/aprs_service.h"
 #endif
@@ -1265,9 +1266,19 @@ void UART_HandleCommand(uint32_t Port)
                 FW_ASSETS_Init(slot);
                 DCS_Init();
                 EEPROM_InitCompatAssets();
-                status = FW_ASSETS_IsValid()
-                       ? MB_OK
-                       : MB_AssetValidate(slot, FW_ASSETS_BuildId(), FW_ASSETS_PayloadSize(), NULL);
+                if (FW_ASSETS_IsValid())
+                {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+                    /* The firmware can boot before UV Studio finishes writing
+                     * its matching asset pack.  Restart the resident decoder
+                     * when that pack becomes live, without requiring a power
+                     * cycle. */
+                    APRS_RxInit();
+#endif
+                    status = MB_OK;
+                }
+                else
+                    status = MB_AssetValidate(slot, FW_ASSETS_BuildId(), FW_ASSETS_PayloadSize(), NULL);
                 gUpdateStatus  = true;
                 gUpdateDisplay = true;
             }
