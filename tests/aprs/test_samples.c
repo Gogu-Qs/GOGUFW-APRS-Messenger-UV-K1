@@ -5,6 +5,17 @@
 #include "app/aprs/aprs_core.h"
 #include "app/aprs/aprs_rx.h"
 
+/* Model a newly installed MultiBoot firmware before its asset upload
+ * completes: production FW_ASSETS_Read returns zeros in this state. The
+ * decoder must still initialize correctly and decode later samples. */
+#ifdef ENABLE_FEAT_F4HWN_FW_ASSETS
+void FW_ASSETS_Read(const void *src, void *dst, uint32_t len)
+{
+    (void)src;
+    memset(dst, 0, len);
+}
+#endif
+
 int main(void)
 {
     APRS_RxInit();

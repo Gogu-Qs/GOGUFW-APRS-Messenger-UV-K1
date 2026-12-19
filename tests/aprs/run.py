@@ -35,7 +35,7 @@ with TemporaryDirectory() as temp:
     core = root / "App/app/aprs"
     for source, additions in [("test_core", ["aprs_log.c", "aprs_watch.c"]), ("test_samples", ["aprs_rx.c"]), ("test_store", ["aprs_store.c", "aprs_log.c"])]:
         executable = temp / source
-        subprocess.run([*flags, "-DAPRS_STORE_HOST_TEST", str(Path(__file__).parent / (source + ".c")),
+        subprocess.run([*flags, "-DAPRS_STORE_HOST_TEST", *(["-DENABLE_FEAT_F4HWN_FW_ASSETS"] if source == "test_samples" else []), str(Path(__file__).parent / (source + ".c")),
                         str(core / "aprs_core.c"), *[str(core / x) for x in additions],
                         str(root / "App/driver/crc.c"),
                         "-o", str(executable)], check=True)
