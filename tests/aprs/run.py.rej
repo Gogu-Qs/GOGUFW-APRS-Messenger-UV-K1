@@ -1,0 +1,18 @@
+diff a/tests/aprs/run.py b/tests/aprs/run.py	(rejected hunks)
+@@ -50,6 +51,15 @@ with TemporaryDirectory() as temp:
+     store_exe = temp / "test_store"
+     subprocess.run([*flags, "-DAPRS_STORE_HOST_TEST", "-DENABLE_FEAT_F4HWN_MULTIBOOT",
+                     str(Path(__file__).parent / "test_store.c"),
+-                    str(core / "aprs_store.c"), str(core / "aprs_log.c"),
++                    str(core / "aprs_store.c"), str(core / "aprs_log.c"), str(root / "App/driver/crc.c"),
+                     str(core / "aprs_core.c"), "-o", str(store_exe)], check=True)
+     subprocess.run([str(store_exe)], check=True)
++
++    ui_exe = temp / "test_ui"
++    subprocess.run([*flags, "-std=gnu11", "-DAPRS_STORE_HOST_TEST", "-DENABLE_FEAT_F4HWN",
++                    "-DENABLE_GOGUFW_APRS_CORE", "-DENABLE_FEAT_F4HWN_MULTIBOOT",
++                    "-I", str(Path(__file__).parent / "stubs"),
++                    str(Path(__file__).parent / "test_ui.c"), str(core / "aprs_store.c"),
++                    str(core / "aprs_log.c"), str(core / "aprs_core.c"), str(root / "App/app/text_input.c"), str(root / "App/driver/crc.c"),
++                    "-o", str(ui_exe)], check=True)
++    subprocess.run([str(ui_exe)], check=True)

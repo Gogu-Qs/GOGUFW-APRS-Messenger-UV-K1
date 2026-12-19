@@ -1,0 +1,19 @@
+diff a/App/app/app.c b/App/app/app.c	(rejected hunks)
+@@ -1805,9 +1809,6 @@ void APP_Update(void)
+ #endif
+ #ifdef ENABLE_MESSENGER
+             || MSG_RF_TransactionActive()
+-#endif
+-#ifdef ENABLE_GOGUFW_APRS_CORE
+-            || APRS_ServiceEnabled()
+ #endif
+         ) {
+             gBatterySaveCountdown_10ms = battery_save_count_10ms;
+@@ -2664,6 +2678,7 @@ static void TX1750_Off(void)
+ static void ProcessKey(KEY_Code_t Key, bool bKeyPressed, bool bKeyHeld)
+ {
+ #ifdef ENABLE_GOGUFW_APRS_CORE
++    if(bKeyPressed)APRS_ServiceCancelPreview();
+     APRS_ServiceRelease();
+ #endif
+ #ifdef ENABLE_FEAT_F4HWN_SLEEP

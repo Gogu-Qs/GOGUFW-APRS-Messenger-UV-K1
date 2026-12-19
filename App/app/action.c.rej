@@ -1,0 +1,30 @@
+diff a/App/app/action.c b/App/app/action.c	(rejected hunks)
+@@ -98,7 +98,6 @@ static void ACTION_1750(void);
+ inline static void ACTION_ScanRestart() { ACTION_Scan(true); };
+ 
+ #ifdef ENABLE_GOGUFW_APRS_CORE
+-static void ACTION_Messenger(void){APRS_UI_Open();}
+ static void ACTION_Heard(void){APRS_UI_OpenLog();}
+ #elif defined(ENABLE_MESSENGER)
+ static void ACTION_Messenger(void)
+@@ -192,8 +191,10 @@ static void (*const action_opt_table_asset[ACTION_OPT_LEN])(void) FW_ASSET = {
+ #ifdef ENABLE_FEAT_F4HWN_OVERLAY_APPS
+     [ACTION_OPT_TONECALL] = &ACTION_ToneCall,
+ #endif
+-#if defined(ENABLE_MESSENGER) || defined(ENABLE_GOGUFW_APRS_CORE)
++#ifdef ENABLE_MESSENGER
+     [ACTION_OPT_MESSENGER] = &ACTION_Messenger,
++#endif
++#if defined(ENABLE_MESSENGER) || defined(ENABLE_GOGUFW_APRS_CORE)
+     [ACTION_OPT_HEARD] = &ACTION_Heard,
+ #endif
+ #ifdef ENABLE_GOGUFW_CALLTX
+@@ -655,7 +656,7 @@ void ACTION_FoxHunt(void)
+ void ACTION_Beacon(void)
+ {
+ #ifdef ENABLE_GOGUFW_APRS_CORE
+-    if(!APRS_ServiceBeacon())gBeepToPlay=BEEP_500HZ_60MS_DOUBLE_BEEP_OPTIONAL;
++    APRS_ServiceBeacon();
+     gUpdateDisplay=true;
+ #elif defined(ENABLE_FEAT_F4HWN_BEACON)
+     APP_RunBeacon();

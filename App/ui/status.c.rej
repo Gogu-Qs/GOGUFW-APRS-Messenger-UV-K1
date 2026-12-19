@@ -1,0 +1,13 @@
+diff a/App/ui/status.c b/App/ui/status.c	(rejected hunks)
+@@ -61,6 +61,11 @@ static const uint8_t BITMAP_MSG_ENVELOPE[11] FW_ASSET = {
+     0x51, 0x49, 0x45, 0x43, 0x3E
+ };
+ #endif
++#ifdef ENABLE_GOGUFW_APRS_CORE
++static const uint8_t BITMAP_APRS[9] FW_ASSET = {
++    0x00,0x60,0x48,0x5f,0x7f,0x5f,0x48,0x60,0x00
++};
++#endif
+ #ifdef ENABLE_MESSENGER
+ static const uint8_t BITMAP_MSG_AUTO_LINK[10] FW_ASSET = {
+     0x30, 0x48, 0x5C, 0x52, 0x25,

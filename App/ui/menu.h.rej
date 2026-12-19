@@ -1,0 +1,9 @@
+diff a/App/ui/menu.h b/App/ui/menu.h	(rejected hunks)
+@@ -184,6 +184,7 @@ enum
+     MENU_APRS_SYMBOL,
+     MENU_APRS_COMMENT,
+     MENU_APRS_POSITION,
++    MENU_APRS_PREVIEW,
+ #endif
+ #ifdef ENABLE_MESSENGER
+     MENU_MSG_RX,

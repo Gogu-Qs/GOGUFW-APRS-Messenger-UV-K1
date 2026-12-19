@@ -1,0 +1,12 @@
+diff a/App/CMakeLists.txt b/App/CMakeLists.txt	(rejected hunks)
+@@ -207,6 +207,10 @@ enable_feature(ENABLE_GOGUFW_APRS_CORE
+     app/aprs/aprs_ui.c
+ )
+ 
++if(ENABLE_GOGUFW_APRS_CORE)
++    set_source_files_properties(app/aprs/aprs_service.c app/aprs/aprs_core.c app/aprs/aprs_store.c app/aprs/aprs_ui.c PROPERTIES COMPILE_OPTIONS "-Oz;-fno-inline-functions;-fno-jump-tables")
++endif()
++
+ # ---- CUSTOM MODS ----
+ 
+ enable_feature(ENABLE_SPECTRUM

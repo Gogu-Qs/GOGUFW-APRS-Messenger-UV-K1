@@ -1,0 +1,49 @@
+name: Build Firmware
+
+on:
+  push:
+    branches: [ main ]
+
+env:
+  GOGUFW_VERSION: 5.1.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+
+    - name: Compile firmware
+      run: |
+        chmod +x compile-firmware.sh compile-app.sh
+        ./compile-firmware.sh "GOGUFW-${GOGUFW_VERSION}"
+        ./compile-firmware.sh All
+
+    - name: Compile GOGUFW release overlays
+      run: |
+        ./compile-app.sh aprsedit aprsrx aprstx search fm fmmemory acarsrx sysinfo flashmap \
+            kisstnc sondefind sondemts01 aprsmsg aprsmsgrx
+
+    - name: Package GOGUFW release downloads
+      run: |
+        python3 tools/package_gogufw_release.py "${GOGUFW_VERSION}" \
+          "build/GOGUFW-${GOGUFW_VERSION}/gogufw.${GOGUFW_VERSION}.bin" \
+          build/Apps "build/release/GOGUFW-${GOGUFW_VERSION}"
+
+    - name: Upload GOGUFW release downloads
+      uses: actions/upload-artifact@v4
+      with:
+        name: gogufw-release
+        if-no-files-found: error
+        path: build/release/GOGUFW-${{ env.GOGUFW_VERSION }}
+
+    - name: Upload artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: firmware-artifact
+        if-no-files-found: error
+        path: |
+          build/*/*.bin
+          build/Apps/*.app
