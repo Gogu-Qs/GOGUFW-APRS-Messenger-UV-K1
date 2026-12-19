@@ -24,6 +24,10 @@
     #include "app/fm.h"
 #endif
 #include "app/uart.h"
+#ifdef ENABLE_GOGUFW_APRS_CORE
+#include "app/aprs/aprs_store.h"
+#include "app/aprs/aprs_service.h"
+#endif
 #ifdef ENABLE_AIRCOPY_UART
 #include "app/aircopy.h"
 #endif
@@ -509,6 +513,12 @@ static void CMD_051B(uint32_t Port, const uint8_t *pBuffer)
 
     if (!bLocked)
     {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        if(pCmd->Offset==APRS_CHIRP_ALIAS&&pCmd->Size==APRS_CHIRP_SIZE){
+            APRS_ServiceRelease();
+            if(!APRS_StoreChirpRead(Reply.Data.Data))memset(Reply.Data.Data,0xff,APRS_CHIRP_SIZE);
+        }else
+#endif
         EEPROM_ReadBuffer(pCmd->Offset, Reply.Data.Data, pCmd->Size);
     }
 
@@ -567,6 +577,15 @@ static void CMD_051D(uint32_t Port, const uint8_t *pBuffer)
     Reply.Data.Offset = pCmd->Offset;
 
     bIsLocked = bHasCustomAesKey ? gIsLocked : false;
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    if(pCmd->Offset==APRS_CHIRP_ALIAS){
+        APRS_ServiceRelease();
+        if(bIsLocked||pCmd->Size!=APRS_CHIRP_SIZE||!APRS_StoreChirpWrite(pCmd->Data))
+            Reply.Data.Offset=0xffff;
+        SendReply(Port,&Reply,sizeof Reply);
+        return;
+    }
+#endif
 
     if (!bIsLocked)
     {

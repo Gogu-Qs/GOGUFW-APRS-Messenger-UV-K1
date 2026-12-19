@@ -3,6 +3,7 @@
 #include "driver/py25q16.h"
 #include "driver/crc.h"
 #include "gogufw_storage.h"
+#include "frequencies.h"
 #include <string.h>
 #include <stddef.h>
 
@@ -17,7 +18,7 @@ typedef struct {uint32_t magic; uint8_t item,reserved[3]; APRS_Message message; 
 #define RECORD_STRIDE 128u
 #define RECORDS ((BANK_BYTES-RECORD_START)/RECORD_STRIDE)
 _Static_assert(sizeof(APRS_Message)==92&&offsetof(APRS_Message,order)==88&&offsetof(APRS_Message,peer)==3,"v0.2.3 SMS layout");
-_Static_assert(sizeof(APRS_Settings)==128&&offsetof(APRS_Settings,path)==14&&offsetof(APRS_Settings,frequency_khz)==124,"v0.2.3 settings layout");
+_Static_assert(sizeof(APRS_Settings)==128&&offsetof(APRS_Settings,path)==14&&offsetof(APRS_Settings,filter_schema)==122&&offsetof(APRS_Settings,frequency_khz)==124,"v0.2.3 settings layout");
 _Static_assert(sizeof(BankHeader)==144&&offsetof(BankHeader,crc)==142,"v0.2.3 header");
 _Static_assert(sizeof(Record)==104&&offsetof(Record,message)==8&&offsetof(Record,crc)==100,"v0.2.3 record");
 
@@ -60,7 +61,15 @@ bool APRS_StoreInit(void){
     BankHeader a,b;bool va=header_read(GOGU_APRS_VAULT_BASE,&a),vb=header_read(GOGU_APRS_VAULT_BASE+BANK_BYTES,&b);
     bank=GOGU_APRS_VAULT_BASE; if(!va&&!vb){writable=blank(bank,2*BANK_BYTES);return writable;}
     bool use_b=vb&&(!va||(int32_t)(b.generation-a.generation)>0);BankHeader *h=use_b?&b:&a;
-    bank+=use_b?BANK_BYTES:0;generation=h->generation;next_order=h->order;gAprsSettings=h->settings;if(!(gAprsSettings.filter&APRS_FILTER_V2))gAprsSettings.filter|=APRS_FILTER_V2|APRS_FILTER_BIT(APRS_PACKET_PRIVATE_MESSAGE);gAprsCallTone=h->tone;gAprsCallVol=h->volume;valid_bank=writable=true;
+    bank+=use_b?BANK_BYTES:0;generation=h->generation;next_order=h->order;gAprsSettings=h->settings;
+    if(!(gAprsSettings.filter&APRS_FILTER_V2))gAprsSettings.filter|=APRS_FILTER_V2|APRS_FILTER_BIT(APRS_PACKET_PRIVATE_MESSAGE);
+    if(gAprsSettings.filter_schema!=APRS_FILTER_SCHEMA){
+        gAprsSettings.filter&=~(APRS_FILTER_BIT(APRS_PACKET_MICE)|APRS_FILTER_BIT(APRS_PACKET_NMEA));
+        if(gAprsSettings.filter&APRS_FILTER_BIT(APRS_PACKET_POSITION))gAprsSettings.filter|=APRS_FILTER_BIT(APRS_PACKET_MICE);
+        if(gAprsSettings.filter&APRS_FILTER_BIT(APRS_PACKET_OTHER))gAprsSettings.filter|=APRS_FILTER_BIT(APRS_PACKET_NMEA);
+        gAprsSettings.filter_schema=APRS_FILTER_SCHEMA;
+    }
+    gAprsCallTone=h->tone;gAprsCallVol=h->volume;valid_bank=writable=true;
     for(uint16_t i=0;i<RECORDS;i++){Record r;if(record_read(bank,i,&r)){if(r.item<ITEMS){offsets[r.item]=r.message.used?i:EMPTY;orders[r.item]=r.message.used?r.message.order:0;}if(r.message.order>next_order)next_order=r.message.order;next_record=i+1;}else if(!blank(addr(bank,i),sizeof r))next_record=i+1;}
     return true;
 }
@@ -79,6 +88,35 @@ static bool compact(void){
     memcpy(offsets,mapped,sizeof offsets);bank=target;generation++;next_record=n;valid_bank=true;return true;
 }
 bool APRS_StoreProfile(void){return APRS_StoreInit()&&compact();}
+/* Transport uses the two schema bytes to carry CALLTX settings with a
+ * recognizable signature. The persisted schema marker is restored on write.
+ * Only a complete profile is committed, via the normal power-safe journal. */
+bool APRS_StoreChirpRead(uint8_t *data){
+    if(!APRS_StoreInit())return false;
+    memcpy(data,&gAprsSettings,APRS_CHIRP_SIZE);
+    data[122]=0xa0u|gAprsCallTone;data[123]=0xc0u|gAprsCallVol;
+    return true;
+}
+bool APRS_StoreChirpWrite(const uint8_t *data){
+    if(!APRS_StoreInit()||data[0]>1||data[1]>1||data[2]>1||data[3]>2||
+       data[10]||data[11]>15||data[14]>3||data[16]<'!'||data[16]>'~'||
+       data[17]>1||data[31]>3||data[121]||data[122]<0xa0||data[122]>0xa4||
+       (data[123]&0xfe)!=0xc0)return false;
+    APRS_Settings old=gAprsSettings;
+    uint8_t tone=gAprsCallTone,vol=gAprsCallVol;
+    memcpy(&gAprsSettings,data,APRS_CHIRP_SIZE);
+    APRS_Settings *s=&gAprsSettings;
+    s->filter_schema=APRS_FILTER_SCHEMA;s->filter|=APRS_FILTER_V2;
+    char address[10];
+    if((s->callsign[0]&&!APRS_SettingsAddress(s,address))||
+       (s->position_valid&&!APRS_PositionValid(s))||
+       (s->symbol_table!='/'&&s->symbol_table!='\\')||
+       s->frequency_khz<18000||s->frequency_khz>999999||RX_freq_check(s->frequency_khz*100u))goto fail;
+    gAprsCallTone=data[122]&7u;gAprsCallVol=data[123]&1u;
+    if(APRS_StoreProfile())return true;
+fail:
+    gAprsSettings=old;gAprsCallTone=tone;gAprsCallVol=vol;return false;
+}
 static uint8_t capacity(uint8_t k){return k==APRS_INBOX?APRS_INBOX_MAX:k==APRS_SENT?APRS_SENT_MAX:0;}
 static uint8_t base(uint8_t k){return k==APRS_INBOX?0:APRS_INBOX_MAX;}
 static uint8_t item_at(uint8_t k,uint8_t index){

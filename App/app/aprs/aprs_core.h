@@ -18,13 +18,15 @@ typedef enum {
     APRS_PACKET_OTHER, APRS_PACKET_MESSAGE, APRS_PACKET_POSITION,
     APRS_PACKET_STATUS, APRS_PACKET_WEATHER, APRS_PACKET_TELEMETRY,
     APRS_PACKET_OBJECT, APRS_PACKET_ITEM, APRS_PACKET_QUERY,
-    APRS_PACKET_CAPABILITIES, APRS_PACKET_PRIVATE_MESSAGE, APRS_PACKET_TYPE_COUNT
+    APRS_PACKET_CAPABILITIES, APRS_PACKET_PRIVATE_MESSAGE,
+    APRS_PACKET_MICE, APRS_PACKET_NMEA, APRS_PACKET_TYPE_COUNT
 } APRS_PacketType;
 
 #define APRS_FILTER_BIT(type) ((uint16_t)1u << (type))
 #define APRS_PREVIEW_BIT 0x8000u /* old ON remains ON NO BACKLIGHT */
 #define APRS_PREVIEW_LIGHT 0x4000u
 #define APRS_FILTER_V2 0x2000u /* old profiles always received private SMS */
+#define APRS_FILTER_SCHEMA 0x4133u /* Uses two former padding bytes in v0.2.x profile. */
 #define APRS_FILTER_ALL ((uint16_t)((1u << APRS_PACKET_TYPE_COUNT) - 1u))
 
 typedef enum {
@@ -43,6 +45,7 @@ typedef struct {
     uint8_t position[APRS_POSITION_DIGITS]; /* DDMMhh DDDMMhh */
     uint8_t hemisphere; /* bit 0: S, bit 1: W */
     char comment[APRS_BEACON_COMMENT_MAX + 1u];
+    uint16_t filter_schema; /* offset 122; keeps all old field offsets unchanged */
     uint32_t frequency_khz;
 } APRS_Settings;
 

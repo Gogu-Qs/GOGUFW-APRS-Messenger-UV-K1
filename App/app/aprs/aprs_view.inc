@@ -97,30 +97,35 @@ static void view_coord(char *b,int32_t value,bool lon)
              value<0?(lon?'W':'S'):(lon?'E':'N'),(unsigned)(v/6000),(unsigned)(v/100%60),(unsigned)(v%100));
 }
 static void view_position(const geonav_handoff_t *target,const uint8_t *p,bool mic,
-                          const uint8_t *end,char *b)
+                          const uint8_t *end,char *b,bool preview)
 {
     uint32_t metres;uint16_t heading;
-    if(view_navigation(target,&metres,&heading)){
+    bool nav=view_navigation(target,&metres,&heading);
+    if(nav){
         if(metres<1000)snprintf(b,34,"%um",(unsigned)metres);
         else if(metres<100000)snprintf(b,34,"%u.%ukm",(unsigned)(metres/1000),(unsigned)(metres/100%10));
         else snprintf(b,34,"%ukm",(unsigned)((metres+500)/1000));
-        UI_GOGU_PrintSmallAtY(b,0,18,false);
+        tiny(b,0,17);
         snprintf(b,34,"%03u",(unsigned)heading);
-        UI_GOGU_PrintSmallAtY(b,56,18,false);
-        /* 3x3 degree sign, clear centre. */
+        tiny(b,52,17);
         for(uint8_t x=0;x<3;x++)for(uint8_t y=0;y<3;y++)
-            if(x!=1||y!=1)UI_DrawPixelBuffer(gFrameBuffer,77+x,18+y,true);
+            if(x!=1||y!=1)UI_DrawPixelBuffer(gFrameBuffer,65+x,17+y,true);
         view_compass(heading);
-    }else tiny("QTH NOT SET",0,18);
-    view_coord(b,target->lat_cas,false);tiny(b,0,27);
-    view_coord(b,target->lon_cas,true);tiny(b,0,33);
+    }else tiny("QTH NOT SET",0,17);
+    view_coord(b,target->lat_cas,false);tiny(b,0,23);
+    view_coord(b,target->lon_cas,true);tiny(b,0,29);
     if(p){
         bool c=!mic&&compressed_position(p);
-        symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],70,28);
+        symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],73,17);
         const uint8_t *comment=p+(mic?8:c?13:19);
-        unsigned n=end-comment;
-        if(n>17)n=17;
-        memcpy(b,comment,n);b[n]=0;tiny(b,0,39);
+        /* Keep text left of compass. Preview has no footer, so use a third
+           full-width row below the compass. RAW preserves the complete text. */
+        for(uint8_t i=0;i<(preview?3:2)&&comment<end;i++){
+            unsigned width=nav&&i<2?23:32,n=end-comment;
+            if(n>width)n=width;
+            memcpy(b,comment,n);b[n]=0;
+            tiny(b,0,i==2?49:35+i*5);comment+=n;
+        }
     }
 }
 static int view_digits(const uint8_t *p,unsigned n)
@@ -165,9 +170,9 @@ static void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code)
     if(w->flags&WX_TEMP){
         unsigned a=view_abs(w->temp);snprintf(b,34,"%s%u.%u C",w->temp<0?"-":"",a/10,a%10);
     }else strcpy(b,"-- C");
-    UI_GOGU_PrintSmallAtY(b,0,18,false);tiny("TEMP",0,26);
+    tiny(b,0,18);tiny("TEMP",0,24);
     if(w->flags&WX_HUM)snprintf(b,34,"%u%%",(unsigned)w->humidity);else strcpy(b,"--%");
-    UI_GOGU_PrintSmallAtY(b,61,18,false);tiny("HUMIDITY",61,26);
+    tiny(b,61,18);tiny("HUMIDITY",61,24);
     if(w->flags&WX_WIND)snprintf(b,34,"WIND %ukm/h",(unsigned)w->wind);else strcpy(b,"WIND --");
     tiny(b,0,33);
     if(w->flags&WX_DIR){snprintf(b,34,"%03u deg",(unsigned)w->dir);tiny(b,74,33);}

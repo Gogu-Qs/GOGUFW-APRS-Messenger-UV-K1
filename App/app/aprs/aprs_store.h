@@ -19,6 +19,11 @@ extern APRS_Settings gAprsSettings;
 extern uint8_t gAprsCallTone,gAprsCallVol;
 bool APRS_StoreInit(void);
 bool APRS_StoreProfile(void);
+/* CHIRP virtual alias, never an address in the physical NOR journal. */
+#define APRS_CHIRP_ALIAS 0xF000u
+#define APRS_CHIRP_SIZE 128u
+bool APRS_StoreChirpRead(uint8_t *data);
+bool APRS_StoreChirpWrite(const uint8_t *data);
 bool APRS_StoreGet(uint8_t kind,uint8_t index,APRS_Message *m);
 bool APRS_StorePut(uint8_t kind,uint8_t index,const APRS_Message *m);
 bool APRS_StoreAdd(uint8_t kind,APRS_Message *m);

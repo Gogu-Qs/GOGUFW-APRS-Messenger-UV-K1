@@ -7,6 +7,7 @@
 #include <string.h>
 static uint32_t host_tick;
 uint32_t SCHEDULER_GetTick10ms(void){return host_tick;}
+int32_t RX_freq_check(uint32_t f){return f<1800000u||f>99999900u;}
 static uint8_t flash[GOGU_APRS_LOG_END-GOGU_APRS_VAULT_BASE];
 static uint32_t writes, erases, fail_at;
 static uint32_t offset(uint32_t addr,uint32_t n){assert(addr>=GOGU_APRS_VAULT_BASE&&addr<=GOGU_APRS_LOG_END&&n<=GOGU_APRS_LOG_END-addr);return addr-GOGU_APRS_VAULT_BASE;}
@@ -94,6 +95,82 @@ static void test_receive(void)
     puts("PASS: all four message/private combinations, exact SSID, iGate, no flash writes/erases for rejected packets, unread+beep survive preview, idle-only trigger, legacy filter migration");
 }
 
+/* New independent filter bits must not change the older bit positions or
+   cause rejected packet traffic to write or erase external flash. */
+static void test_position_filters(void){
+    const char *payloads[]={
+        "!3746.50N/03031.00E[Position",
+        "'abcdefg/",
+        "$GPRMC,120000,A,3746.50,N,03031.00,E",
+        "unknown packet",
+    };
+    const APRS_PacketType types[]={APRS_PACKET_POSITION,APRS_PACKET_MICE,APRS_PACKET_NMEA,APRS_PACKET_OTHER};
+    for(unsigned mode=0;mode<16;mode++){
+        memset(flash,0xff,sizeof flash);APRS_StoreTestReboot();assert(APRS_StoreInit());
+        gAprsSettings.enabled=true;
+        gAprsSettings.filter=APRS_FILTER_V2|APRS_PREVIEW_BIT;
+        for(unsigned i=0;i<4;i++)if(mode&(1u<<i))gAprsSettings.filter|=APRS_FILTER_BIT(types[i]);
+        assert(APRS_StoreProfile());APRS_StoreTestReboot();assert(APRS_StoreInit());
+        main_idle=false;notice_until=0;unsigned added=0;
+        for(unsigned i=0;i<4;i++){
+            APRS_Frame f;uint8_t *p=ax25_ui_header(f.bytes,"TA1ABC",7);
+            memcpy(p,payloads[i],strlen(payloads[i]));f.length=ax25_finish(f.bytes,p+strlen(payloads[i]));
+            APRS_PacketInfo info;assert(APRS_DecodePacket(&f,&info)&&info.type==types[i]);
+            uint32_t w=writes,e=erases;
+            accept(&f,-90,4000);
+            if(mode&(1u<<i))added++;else assert(w==writes&&e==erases);
+            assert(APRS_PacketLogCount()==added&&!notice_until);
+        }
+    }
+    // Migration from v0.3.0 inherits the parent switches once, not on each boot.
+    for(unsigned mode=0;mode<4;mode++){
+        memset(flash,0xff,sizeof flash);APRS_StoreTestReboot();assert(APRS_StoreInit());
+        gAprsSettings.filter_schema=0;
+        uint16_t old=APRS_FILTER_V2|APRS_PREVIEW_BIT|APRS_PREVIEW_LIGHT|
+            (mode&1?APRS_FILTER_BIT(APRS_PACKET_POSITION):0)|
+            (mode&2?APRS_FILTER_BIT(APRS_PACKET_OTHER):0);
+        gAprsSettings.filter=old;assert(APRS_StoreProfile());
+        uint32_t w=writes,e=erases;
+        APRS_StoreTestReboot();assert(APRS_StoreInit());
+        assert(writes==w&&erases==e);
+        assert(gAprsSettings.filter_schema==APRS_FILTER_SCHEMA);
+        assert(gAprsSettings.filter==(old|(mode&1?APRS_FILTER_BIT(APRS_PACKET_MICE):0)|(mode&2?APRS_FILTER_BIT(APRS_PACKET_NMEA):0)));
+        gAprsSettings.filter^=APRS_FILTER_BIT(APRS_PACKET_MICE)|APRS_FILTER_BIT(APRS_PACKET_NMEA);
+        uint16_t updated=gAprsSettings.filter;assert(APRS_StoreProfile());APRS_StoreTestReboot();assert(APRS_StoreInit());
+        assert(gAprsSettings.filter==updated);
+    }
+    puts("PASS: independent Position/Mic-E/NMEA/Other filters, all 16 combinations, zero rejected writes, legacy settings migration");
+}
+
+static void test_chirp_profile(void){
+    memset(flash,0xff,sizeof flash);APRS_StoreTestReboot();assert(APRS_StoreInit());
+    APRS_Message m={.unread=true};strcpy(m.peer,"TA1ABC-7");strcpy(m.text,"persistent");
+    assert(APRS_StoreAdd(APRS_INBOX,&m));
+    APRS_Frame f;assert(APRS_BuildSms(&f,"TA1ABC-7",APRS_PATH_DIRECT,"TA4CCG-3","log","1"));
+    assert(APRS_PacketLogAppend(&f,1,144800,-90));
+    uint8_t data[128];uint32_t w=writes,e=erases;
+    assert(APRS_StoreChirpRead(data)&&writes==w&&erases==e);
+    assert(data[122]==0xa0&&data[123]==0xc1);
+    data[0]=1;memcpy(data+4,"TA4CCG",7);data[11]=3;
+    data[12]=0;data[13]=0x30; // V2 + NMEA only
+    data[14]=2;data[15]='/';data[16]='[';data[17]=1;
+    const uint8_t digits[]={3,7,4,6,5,0,0,3,0,3,1,0,0};
+    memcpy(data+18,digits,sizeof digits);memcpy(data+32,"CHIRP",6);
+    data[122]=0xa3;data[123]=0xc0;
+    assert(APRS_StoreChirpWrite(data));
+    uint8_t readback[128];assert(APRS_StoreChirpRead(readback)&&!memcmp(data,readback,128));
+    APRS_StoreTestReboot();assert(APRS_StoreChirpRead(readback)&&!memcmp(data,readback,128));
+    assert(APRS_StoreGet(APRS_INBOX,0,&m)&&m.unread&&!strcmp(m.text,"persistent")&&APRS_PacketLogCount()==1);
+    w=writes;e=erases;data[0]=3;assert(!APRS_StoreChirpWrite(data)&&w==writes&&e==erases);data[0]=1;
+    data[122]=0;assert(!APRS_StoreChirpWrite(data)&&w==writes&&e==erases);data[122]=0xa3;
+    data[17]=1;data[18]=9;data[19]=9;assert(!APRS_StoreChirpWrite(data)&&w==writes&&e==erases);
+    data[18]=3;data[19]=7;data[11]=9;fail_at=writes+2;
+    assert(!APRS_StoreChirpWrite(data));fail_at=0;
+    assert(APRS_StoreChirpRead(data)&&data[11]==3);
+    APRS_StoreTestReboot();assert(APRS_StoreChirpRead(data)&&data[11]==3&&APRS_StoreCount(APRS_INBOX)==1);
+    puts("PASS: CHIRP profile wire, exact readback, persisted settings and CALLTX, invalid input, interrupted write, retained Inbox and Log");
+}
+
 static void test_age(void)
 {
     memset(flash,0xff,sizeof flash);APRS_StoreTestReboot();APRS_StoreInit();
@@ -178,7 +255,7 @@ int main(void){
     APRS_Frame f;assert(APRS_BuildSms(&f,"TA1ABC",APRS_PATH_DIRECT,"TA4CCG-6","hello","123"));
     for(unsigned i=0;i<150;i++)assert(APRS_PacketLogAppend(&f,i,144800,-80));
     assert(APRS_PacketLogCount()==64);APRS_StoreTestReboot();assert(APRS_PacketLogCount()==64);APRS_LogRecord r;assert(APRS_PacketLogRead(0,&r)&&r.uptime_seconds==149);assert(APRS_PacketLogRead(63,&r)&&r.uptime_seconds==86);assert(!APRS_PacketLogRead(64,&r));
-    test_receive();test_age();
+    test_receive();test_position_filters();test_chirp_profile();test_age();
     memset(flash,0xff,sizeof flash);flash[0]=0;APRS_StoreTestReboot();before=writes;uint32_t e=erases;assert(!APRS_StoreInit());assert(!APRS_StoreProfile()&&writes==before&&erases==e);
     puts("PASS: persistent profile, SMS, vault rotation, interrupted commit, 64-packet log, address bounds, foreign vault protection");
 }

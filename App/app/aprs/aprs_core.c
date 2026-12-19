@@ -16,6 +16,7 @@ void APRS_SettingsDefaults(APRS_Settings *settings)
     memset(settings, 0, sizeof(*settings));
     settings->ack = settings->beep = true;settings->led=1;
     settings->filter = APRS_FILTER_ALL | APRS_FILTER_V2;
+    settings->filter_schema = APRS_FILTER_SCHEMA;
     settings->frequency_khz = APRS_DEFAULT_FREQUENCY_KHZ;
     settings->path = APRS_PATH_DIRECT;
     settings->symbol_table = '/';
@@ -67,8 +68,9 @@ static APRS_PacketType classify(const uint8_t *p,uint16_t n)
     }
     switch (dti) {
         case ':': return APRS_PACKET_MESSAGE;
-        case '!': case '=': case '/': case '@': case '\'': case 0x60: case 0x1c: case 0x1d:
-            return APRS_PACKET_POSITION; /* Includes Mic-E DTIs. */
+        case '!': case '=': case '/': case '@': return APRS_PACKET_POSITION;
+        case '\'': case 0x60: case 0x1c: case 0x1d: return APRS_PACKET_MICE;
+        case '$': return n>=5&&!memcmp(p+1,"ULTW",4)?APRS_PACKET_WEATHER:APRS_PACKET_NMEA;
         case '>': return APRS_PACKET_STATUS;
         case '_': return APRS_PACKET_WEATHER;
         case 'T': return APRS_PACKET_TELEMETRY;

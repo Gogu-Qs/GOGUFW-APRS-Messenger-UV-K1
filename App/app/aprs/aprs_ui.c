@@ -22,7 +22,7 @@
 enum {HOME,LIST,DETAIL,TO,TEXT,LOG,PACKET,SETTING};
 enum {ON,FREQ,CALL,SSID,ACK,BEEP,LED,FILT,PATH,SYMBOL,COMMENT,POSITION,PREVIEW};
 static const char items[][9] FW_ASSET={"INBOX","COMPOSE","SENT","APRS LOG"};
-static const char types[][11] FW_ASSET={"OTHER","MESSAGE","POSITION","STATUS","WEATHER","TELEMETRY","OBJECT","ITEM","QUERY","CAPABILITY","PRIVATE"};
+static const char types[][11] FW_ASSET={"OTHER","MESSAGE","POSITION","STATUS","WEATHER","TELEMETRY","OBJECT","ITEM","QUERY","CAPABILITY","PRIVATE","MIC-E","NMEA"};
 static const char paths[][16] FW_ASSET={"DIRECT","WIDE1-1","WIDE1-1\nWIDE2-1","ARISS"};
 static const char delivery[]="?+xx ";
 static uint8_t screen,home,kind,cursor_index,setting,hemisphere,page;
@@ -65,63 +65,14 @@ static void wrap(const char *s,uint16_t len,bool normal,bool icon)
         s+=n;len-=n;
     }
 }
-/* Same labels as the installed APRS Edit overlay. The full bitmap table
-   remains available for symbols outside that overlay's curated list. */
-static const struct {uint8_t code; char name[15];} symbol_names[] FW_ASSET={
-    {2,"DIGI"},
-    {5,"HF GATEWAY"},
-    {6,"SMALL ACFT"},
-    {12,"VHF HOUSE"},
-    {13,"X"},
-    {15,"CIRCLE"},
-    {25,"FIRE"},
-    {26,"CAMPGROUND"},
-    {27,"MOTORCYCLE"},
-    {29,"CAR"},
-    {36,"EYE"},
-    {40,"TCP/IP"},
-    {42,"SCHOOL"},
-    {46,"BALLOON"},
-    {47,"POLICE"},
-    {48,"QUAKE"},
-    {49,"REC VEHICLE"},
-    {51,"SSTV"},
-    {52,"BUS"},
-    {53,"ATV"},
-    {54,"NWS SITE"},
-    {55,"HELICOPTER"},
-    {56,"SAILBOAT"},
-    {58,"PERSON"},
-    {61,"LARGE ACFT"},
-    {62,"WEATHER STN"},
-    {63,"DISH ANTENNA"},
-    {64,"AMBULANCE"},
-    {65,"BICYCLE"},
-    {69,"FIRE TRUCK"},
-    {73,"JEEP"},
-    {74,"TRUCK"},
-    {76,"MIC-E REPEATER"},
-    {81,"REPEATER"},
-    {82,"POWERED SHIP"},
-    {85,"VAN"},
-    {88,"YAGI"},
-    {96,"OVERLAY DIGI"},
-    {99,"OVERLAY GATE"},
-    {106,"HF HOUSE"},
-    {109,"OVERLAY CIRCLE"},
-    {150,"RADIOS/DEVICES"},
-    {155,"ALT AIRCRAFT"},
-    {156,"WX DIGI"},
-    {158,"ARES"},
-    {166,"INDOOR DIGI"},
-};
+/* Compact, indexed labels live in external assets with the bitmap table. */
+#include "aprs_symbol_names.h"
 static void symbol_name(uint8_t index,char *b)
 {
-    for(uint8_t i=0;i<sizeof symbol_names/sizeof symbol_names[0];i++){
-        uint8_t c;FW_ASSETS_Read(&symbol_names[i].code,&c,1);
-        if(c==index){FW_ASSETS_ReadStr(b,symbol_names[i].name,15);return;}
-    }
-    b[0]=0;
+    if(index>=188){*b=0;return;}
+    uint16_t off;
+    FW_ASSETS_Read(&symbol_name_offsets[index],&off,sizeof(off));
+    FW_ASSETS_ReadStr(b,symbol_name_text+off,15);
 }
 static bool symbol_preview(uint8_t table,uint8_t code,uint8_t sx,uint8_t sy)
 {
@@ -556,7 +507,7 @@ static void draw_log_packet(bool preview)
     if(wx_valid&&(!geo||preview||!page)){
         view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_');
     }else if(geo){
-        view_position(&target,pos,mic,end,b);
+        view_position(&target,pos,mic,end,b,preview);
     }else if(end-payload>=11&&payload[0]==':'&&payload[10]==':'){
         memcpy(b,"TO: ",4);memcpy(b+4,payload+1,9);uint8_t n=13;
         while(n>4&&b[n-1]==' ')n--;

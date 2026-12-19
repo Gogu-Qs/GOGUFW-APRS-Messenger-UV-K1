@@ -20,7 +20,7 @@ GUI_DisplayType_t gScreenToDisplay,gRequestDisplayScreen;
 uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH];
 static APRS_LogRecord records[64];
 static uint8_t nr;static uint32_t seq;
-static unsigned writes,nav_count,send_count,locks;
+static unsigned writes,nav_count,send_count,locks,body_normal;
 static bool send_ok=true;
 static char last_to[10],last_text[68],head[20],badge_seen[18],footer_l[32],footer_c[32],footer_r[32];
 static char drawn[4096];static size_t used;
@@ -53,7 +53,7 @@ static void log_frame(const char* call,const char* info)
 bool APP_LaunchGeoNav(const void *target){memcpy(&nav_target,target,sizeof nav_target);nav_count++;return true;}
 void UI_DisplayUnlockKeyboard(uint8_t line){(void)line;}
 void COMMON_KeypadLockToggle(void){locks++;gEeprom.KEY_LOCK=!gEeprom.KEY_LOCK;}
-void UI_DisplayClear(void){memset(gFrameBuffer,0,sizeof gFrameBuffer);used=0;drawn[0]=0;head[0]=badge_seen[0]=footer_l[0]=footer_c[0]=footer_r[0]=0;}
+void UI_DisplayClear(void){memset(gFrameBuffer,0,sizeof gFrameBuffer);used=0;body_normal=0;drawn[0]=0;head[0]=badge_seen[0]=footer_l[0]=footer_c[0]=footer_r[0]=0;}
 void UI_DrawPixelBuffer(uint8_t(*b)[128],uint8_t x,uint8_t y,bool on){assert(x<128&&y<56);if(on)b[y/8][x]|=1u<<(y%8);else b[y/8][x]&=~(1u<<(y%8));}
 void UI_DrawLineBuffer(uint8_t(*b)[128],int16_t x,int16_t y,int16_t e,int16_t f,bool on){
     int dx=abs(e-x),dy=-abs(f-y),sx=x<e?1:-1,sy=y<f?1:-1,err=dx+dy;
@@ -80,7 +80,7 @@ static void normal(const char*s,uint8_t x,uint8_t y,bool bold){
         for(unsigned c=0;c<6;c++)for(unsigned j=0;j<7;j++)if(glyph[c]&(1u<<j))UI_DrawPixelBuffer(gFrameBuffer,x+i*7+c,y+j,true);
     }
 }
-void UI_GOGU_PrintSmallAtY(const char*s,uint8_t x,uint8_t y,bool inv){(void)inv;assert(y>=11&&y+7<=46);normal(s,x,y,false);}
+void UI_GOGU_PrintSmallAtY(const char*s,uint8_t x,uint8_t y,bool inv){(void)inv;assert(y>=11&&y+7<=46);body_normal++;normal(s,x,y,false);}
 void UI_PrintStringSmallNormal(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x,line*8,false);}
 void UI_PrintStringSmallBold(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x,line*8,true);}
 void UI_PrintString(const char*s,uint8_t x,uint8_t end,uint8_t line,uint8_t w){(void)w;UI_PrintStringSmallNormal(s,x,end,line);}
@@ -122,7 +122,13 @@ int main(void){
     const char *d="3959800323500";for(unsigned i=0;i<13;i++)gAprsSettings.position[i]=d[i]-'0';gAprsSettings.position_valid=true;
     position();
     /* Every standard symbol must decode within its asset and LCD bounds. */
-    for(unsigned i=0;i<188;i++){UI_DisplayClear();assert(symbol_preview(i<94?'/':'\\','!'+i%94,80,20));}
+    for(unsigned i=0;i<188;i++){
+        UI_DisplayClear();assert(symbol_preview(i<94?'/':'\\','!'+i%94,80,20));
+        bool pixels=false;for(unsigned y=0;y<FRAME_LINES;y++)for(unsigned x=0;x<LCD_WIDTH;x++)pixels|=gFrameBuffer[y][x]!=0;
+        assert(pixels);
+        char name[15];symbol_name(i,name);assert(name[0]&&strlen(name)<=14);
+        UI_DisplayClear();gSubMenuSelection=i;char label[34];assert(APRS_UI_MenuDraw(SYMBOL,label,true));assert(strstr(drawn,name));
+    }
     UI_DisplayClear();gSubMenuSelection='['-'!';char symbol_label[34];assert(APRS_UI_MenuDraw(SYMBOL,symbol_label,true));assert(strstr(drawn,"PERSON"));
     char compressed[32]="!/!!!!!!!![!!!Compressed";
     uint32_t a=(uint32_t)((90.0-37.775)*380926),b=(uint32_t)((180.0+30.5166667)*190463);
@@ -131,7 +137,14 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&strstr(drawn,"LON E030 31.00'")&&!strcmp(footer_c,"1: GeoNav"));
     log_frame("TA4WX","_12191200c315s007g011t065h62b10172");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
-    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"WIND 11km/h")&&strstr(drawn,"315 deg")&&strstr(drawn,"PRESS 1017.2hPa"));snapshot("weather.pgm");
+    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"WIND 11km/h")&&strstr(drawn,"315 deg")&&strstr(drawn,"PRESS 1017.2hPa"));assert(body_normal==0);snapshot("weather.pgm");
+    APRS_UI_DrawPreview();assert(body_normal==0);
+    log_frame("TA4LONG","!3746.50N/03031.00E[ABCDEFGHIJKLMNOPQRSTUVWabcdefghijklmnopqrstuvw1234567890-tail-of-preview");
+    APRS_UI_OpenLog();press(KEY_MENU);draw();
+    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTUVW")&&strstr(drawn,"abcdefghijklmnopqrstuvw")&&!strstr(drawn,"tail-of-preview")&&body_normal==0);
+    APRS_UI_DrawPreview();
+    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTUVW")&&strstr(drawn,"abcdefghijklmnopqrstuvw")&&strstr(drawn,"1234567890-tail-of-preview")&&body_normal==0);
+    snapshot("preview-long.pgm");
     log_frame("TA4CCG",":TA4CCG-3 :Hello! APRS test message. 73 from Isparta.{42");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
     assert(strstr(drawn,"TO: TA4CCG-3")&&strstr(drawn,"Hello! APRS test message.")&&!strstr(drawn,"{42"));snapshot("message.pgm");
@@ -153,5 +166,5 @@ int main(void){
     APRS_UI_Keys(KEY_F,false,false);draw();assert(page==1&&strstr(drawn,"Q"));
     const uint8_t prev_page=page;APRS_UI_DrawPreview();assert(page==prev_page&&raw_view&&screen==PACKET&&writes==0);
     press(KEY_MENU);assert(screen==TEXT&&!strcmp(to,"TA1LNG-7"));press(KEY_EXIT);draw();assert(screen==PACKET&&raw_view&&page==1);
-    puts("PASS: structured position/preview/weather/message, raw ID/pages, GeoNav, pinned reply, exit/send, lock, truncated payloads, LCD bounds");
+    puts("PASS: 188 nonblank symbols + labels, long position comments, small-font weather, structured position/preview/weather/message, raw ID/pages, GeoNav, pinned reply, exit/send, lock, truncated payloads, LCD bounds");
 }

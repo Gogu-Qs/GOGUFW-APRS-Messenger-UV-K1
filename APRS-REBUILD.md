@@ -20,3 +20,28 @@ untouched; APRS two 8KiB journals 0x1B6000–0x1B9FFF; packet ring
 0x41505332, 92-byte SMS body, order field at byte 88. Drafts are ignored.
 Log APL1 header 22 bytes and 352-byte stride. No changes to other slots'
 configuration banks or assets. The layout is checked at compile time.
+
+## v0.3.1
+- Position, Mic-E, NMEA and Other have individual filters. Legacy profiles
+  inherit Mic-E from Position and NMEA from Other once using a schema marker
+  in the previous two reserved bytes at offsets 122–123. Existing bit positions,
+  frequency offset, profile size, journal CRC/layout and log layout are unchanged.
+- 188 displayable bitmap labels, stored in the external asset pack. Reserved
+  symbols are identified or labelled with the legacy artwork meaning.
+- Position comments: up to 46 visible characters with compass in log, up to 78
+  in preview; more without a compass. Full payload remains in RAW.
+- Small body fonts for weather and position; compact compass unchanged.
+- CHIRP UART/USB-serial EEPROM commands at virtual alias 0xF000 (exactly 128
+  bytes), never a physical flash address. The two wire signature bytes convey
+  CALL TX tone and volume. The firmware restores the persistent schema and
+  commits only through the existing power-safe profile journal, preserving SMS
+  and logs. Partial or invalid profile writes fail; upload verifies read-back.
+  Driver does not access the old Messenger mirror. Channel record reserved
+  offsets and key action IDs remain stable for other multiboot editions.
+- CHIRP: use GOGUFW_APRS_Messenger_v0.3.1_chirp_module.py via developer-mode
+  Load Module, download from the radio before editing, and upload with the
+  matching v0.3.1 firmware and assets. No physical radio/CHIRP GUI test here.
+
+Additional tests: `python3 tests/aprs/test_chirp_module.py` (mock CHIRP and
+radio, including wrong-firmware guard and edited-field merge); the host NOR
+tests exercise the actual firmware's profile import/export and interruption.
