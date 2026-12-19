@@ -73,7 +73,7 @@ tests exercise the actual firmware's profile import/export and interruption.
   assets stay external. No changes to filters, RF watch, UI, persistent
   records or CHIRP. Hardware confirmation on the affected radio is pending.
 
-## Post-v0.3.3 development
+## v0.3.4 — APRS Log views and macOS verification
 - Native macOS Clang host tests now omit ELF-only section attributes and the
   Linux-only `-no-pie` option. Firmware cross-build section placement is
   unchanged; the first-boot RX coefficients remain in internal flash.

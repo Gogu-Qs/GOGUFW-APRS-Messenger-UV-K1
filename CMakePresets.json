@@ -215,7 +215,7 @@
         },
         {
             "name": "GOGUFW-aprs-baseline",
-            "displayName": "GOGUFW APRS Messenger v0.3.3",
+            "displayName": "GOGUFW APRS Messenger v0.3.4",
             "inherits": "GOGUFW-5.1.0",
             "cacheVariables": {
                 "ENABLE_MESSENGER": false,
@@ -228,9 +228,9 @@
                 "ENABLE_FEAT_F4HWN_BEAM": false,
                 "ENABLE_FEAT_F4HWN_OVERLAY_BEAM": false,
                 "ENABLE_GOGUFW_APRS_CORE": true,
-                "VERSION_STRING_2": "v0.3.3",
+                "VERSION_STRING_2": "v0.3.4",
                 "EDITION_STRING": "APRS",
-                "TARGET": "gogufw.aprs.0.3.3"
+                "TARGET": "gogufw.aprs.0.3.4"
             }
         }
     ],
