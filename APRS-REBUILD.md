@@ -45,3 +45,18 @@ configuration banks or assets. The layout is checked at compile time.
 Additional tests: `python3 tests/aprs/test_chirp_module.py` (mock CHIRP and
 radio, including wrong-firmware guard and edited-field merge); the host NOR
 tests exercise the actual firmware's profile import/export and interruption.
+
+## v0.3.2
+- Text rows in decoded and raw packet views are separated by at least one
+  pixel, including descenders; no text in the footer.
+- Smaller GeoNav-style compass with 16 thick, clearly differentiated arrow
+  assets in external flash. The numeric bearing remains exact.
+- Position preview emphasizes distance and bearing; weather preview emphasizes
+  temperature, humidity, wind speed and pressure with the existing bold font.
+  Log retains the small font. Position view combines latitude/longitude;
+  visible position comment length with compass is up to 42 characters in Log
+  and 74 in Preview. Longer text remains available in RAW.
+- APRS preview timeout is ten seconds. Prevent normal idle power save from
+  cutting the preview short; exiting idle main display still dismisses it.
+- No EEPROM, journal, packet ring, CHIRP protocol or filter changes.
+  The v0.3.1 CHIRP module remains compatible.

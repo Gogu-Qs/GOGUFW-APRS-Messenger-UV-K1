@@ -17,14 +17,6 @@ static int32_t view_cosine(uint16_t d)
 {
     uint16_t c; FW_ASSETS_Read(view_cos+d,&c,sizeof(c));return c;
 }
-static int32_t view_sine(uint16_t d)
-{
-    d%=360;
-    bool neg=d>=180;
-    if(neg)d-=180;
-    if(d>90)d=180-d;
-    int32_t s=view_cosine(90-d);return neg?-s:s;
-}
 static bool view_home(int32_t *lat,int32_t *lon)
 {
     if(!APRS_PositionValid(&gAprsSettings))return false;
@@ -53,78 +45,66 @@ static bool view_navigation(const geonav_handoff_t *target,uint32_t *metres,uint
     *metres=(cas/450u)*139u+((cas%450u)*139u+225u)/450u;
     return true;
 }
-static void view_segment(int16_t x,int16_t y,int16_t tx,int16_t ty)
+/* Page-packed LCD artwork in external assets. The precomputed filled arrows
+ * leave the cardinal letters clear and work even at very small resolution. */
+static void view_bitmap(const uint8_t *src,uint8_t w,uint8_t pages,uint8_t sx,uint8_t sy)
 {
-    int16_t dx=tx>x?tx-x:x-tx,dy=ty>y?y-ty:ty-y;
-    int16_t sx=x<tx?1:-1,sy=y<ty?1:-1,err=dx+dy;
-    for(;;){
-        UI_DrawPixelBuffer(gFrameBuffer,x,y,true);
-        if(x==tx&&y==ty)return;
-        int16_t d=2*err;
-        if(d>=dy){err+=dy;x+=sx;}
-        if(d<=dx){err+=dx;y+=sy;}
+    uint8_t col[25];
+    for(uint8_t page=0;page<pages;page++){
+        FW_ASSETS_Read(src+page*w,col,w);
+        for(uint8_t x=0;x<w;x++)for(uint8_t bit=0;bit<8;bit++)
+            if(col[x]&(1u<<bit))UI_DrawPixelBuffer(gFrameBuffer,sx+x,sy+page*8+bit,true);
     }
 }
-static void view_arrow(uint16_t heading)
+static void view_compass(uint8_t direction)
 {
-    const uint8_t cx=109,cy=30;
-    /* Use the same cosine data for the arrow, keeping it inside the
-       inner dotted range ring so labels are never overwritten. */
-    int16_t x=cx+(int16_t)(view_sine(heading)*8/1000);
-    int16_t y=cy-(int16_t)(view_sine(heading+90u)*7/1000);
-    view_segment(cx,cy,x,y);
-    for(int16_t d=-35;d<=35;d+=70){
-        uint16_t a=(heading+360+d)%360;
-        int16_t ax=cx+(int16_t)(view_sine(a)*4/1000);
-        int16_t ay=cy-(int16_t)(view_sine(a+90)*4/1000);
-        view_segment(ax,ay,x,y);
-    }
-}
-static void view_compass(uint16_t heading)
-{
-    uint8_t column[35];
-    for(uint8_t page=0;page<4;page++){
-        FW_ASSETS_Read(view_dial+page*35,column,sizeof(column));
-        for(uint8_t x=0;x<35;x++)for(uint8_t bit=0;bit<8;bit++)
-            if(column[x]&(1u<<bit))UI_DrawPixelBuffer(gFrameBuffer,92+x,16+page*8+bit,true);
-    }
-    view_arrow(heading);
+    view_bitmap(view_dial,25,3,103,24);
+    view_bitmap(view_arrows+direction*30u,15,2,108,27);
 }
 static void view_coord(char *b,int32_t value,bool lon)
 {
     uint32_t v=(view_abs(value)+30)/60; /* nearest 1/100 minute */
-    snprintf(b,34,lon?"LON %c%03u %02u.%02u'":"LAT %c%02u %02u.%02u'",
+    snprintf(b,16,lon?"LON %c%03u %02u.%02u'":"LAT %c%02u %02u.%02u'",
              value<0?(lon?'W':'S'):(lon?'E':'N'),(unsigned)(v/6000),(unsigned)(v/100%60),(unsigned)(v%100));
 }
 static void view_position(const geonav_handoff_t *target,const uint8_t *p,bool mic,
                           const uint8_t *end,char *b,bool preview)
 {
+    /* Five packet rows on the read screen: 11,18,25,32,39. Even a 6-pixel
+       descender has a clear pixel before the next row and the separator. */
+    view_coord(b,target->lat_cas,false);b[14]=' ';
+    view_coord(b+15,target->lon_cas,true);tiny(b,0,18);
     uint32_t metres;uint16_t heading;
     bool nav=view_navigation(target,&metres,&heading);
     if(nav){
         if(metres<1000)snprintf(b,34,"%um",(unsigned)metres);
         else if(metres<100000)snprintf(b,34,"%u.%ukm",(unsigned)(metres/1000),(unsigned)(metres/100%10));
         else snprintf(b,34,"%ukm",(unsigned)((metres+500)/1000));
-        tiny(b,0,17);
-        snprintf(b,34,"%03u",(unsigned)heading);
-        tiny(b,52,17);
-        for(uint8_t x=0;x<3;x++)for(uint8_t y=0;y<3;y++)
-            if(x!=1||y!=1)UI_DrawPixelBuffer(gFrameBuffer,65+x,17+y,true);
-        view_compass(heading);
-    }else tiny("QTH NOT SET",0,17);
-    view_coord(b,target->lat_cas,false);tiny(b,0,23);
-    view_coord(b,target->lon_cas,true);tiny(b,0,29);
+        if(preview)UI_PrintStringSmallBold(b,0,0,3);else tiny(b,0,25);
+        uint8_t direction=((heading*16u+180u)/360u)&15u;
+        char label[4];FW_ASSETS_ReadStr(label,view_directions[direction],4);
+        snprintf(b,34,preview?"%03u":"%03u deg %s",(unsigned)heading,label);
+        if(preview){
+            UI_PrintStringSmallBold(b,49,0,3);
+            tiny(label,74,25);
+            UI_DrawPixelBuffer(gFrameBuffer,71,24,true);
+            UI_DrawPixelBuffer(gFrameBuffer,70,25,true);
+            UI_DrawPixelBuffer(gFrameBuffer,72,25,true);
+            UI_DrawPixelBuffer(gFrameBuffer,71,26,true);
+        }else tiny(b,36,25);
+        view_compass(direction);
+    }else tiny("QTH NOT SET",0,25);
     if(p){
         bool c=!mic&&compressed_position(p);
-        symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],73,17);
+        symbol_preview(p[mic?7:c?0:8],p[mic?6:c?9:18],nav?86:112,24);
         const uint8_t *comment=p+(mic?8:c?13:19);
-        /* Keep text left of compass. Preview has no footer, so use a third
-           full-width row below the compass. RAW preserves the complete text. */
+        /* Two lines avoid both graphics. Preview has one additional full
+           width line below the compass; explicit RAW keeps all bytes. */
         for(uint8_t i=0;i<(preview?3:2)&&comment<end;i++){
-            unsigned width=nav&&i<2?23:32,n=end-comment;
+            unsigned width=i==2?32:nav?21:27,n=end-comment;
             if(n>width)n=width;
             memcpy(b,comment,n);b[n]=0;
-            tiny(b,0,i==2?49:35+i*5);comment+=n;
+            tiny(b,0,32+i*7);comment+=n;
         }
     }
 }
@@ -165,18 +145,25 @@ static bool view_weather_parse(const uint8_t *p,const uint8_t *end,ViewWX *w)
     }
     return w->flags!=0;
 }
-static void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code)
+static void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code,bool preview)
 {
     if(w->flags&WX_TEMP){
         unsigned a=view_abs(w->temp);snprintf(b,34,"%s%u.%u C",w->temp<0?"-":"",a/10,a%10);
     }else strcpy(b,"-- C");
-    tiny(b,0,18);tiny("TEMP",0,24);
+    if(preview){UI_PrintStringSmallBold(b,0,0,3);tiny("TEMP",0,18);}
+    else{tiny(b,0,18);tiny("TEMP",0,25);}
     if(w->flags&WX_HUM)snprintf(b,34,"%u%%",(unsigned)w->humidity);else strcpy(b,"--%");
-    tiny(b,61,18);tiny("HUMIDITY",61,24);
+    if(preview){UI_PrintStringSmallBold(b,64,0,3);tiny("HUMIDITY",64,18);}
+    else{tiny(b,61,18);tiny("HUMIDITY",61,25);}
     if(w->flags&WX_WIND)snprintf(b,34,"WIND %ukm/h",(unsigned)w->wind);else strcpy(b,"WIND --");
-    tiny(b,0,33);
-    if(w->flags&WX_DIR){snprintf(b,34,"%03u deg",(unsigned)w->dir);tiny(b,74,33);}
+    if(preview)UI_PrintStringSmallBold(b+5,0,0,5);
+    else tiny(b,0,32);
+    if(w->flags&WX_DIR){
+        snprintf(b,34,preview?"WIND %03u deg":"%03u deg",(unsigned)w->dir);tiny(b,preview?0:74,32);
+    }else if(preview)tiny("WIND",0,32);
     if(w->flags&WX_PRESS)snprintf(b,34,"PRESS %u.%uhPa",w->pressure/10u,w->pressure%10u);
     else strcpy(b,"PRESS --");
-    tiny(b,0,39);symbol_preview(table,code,112,18);
+    if(preview){UI_PrintStringSmallBold(b+6,64,0,5);tiny("PRESS",64,32);}
+    else tiny(b,0,39);
+    symbol_preview(table,code,112,18);
 }

@@ -453,7 +453,7 @@ static void view_text(const uint8_t *p,uint16_t len,uint8_t y,uint8_t rows,char 
             if(j)n=j;
         }
         for(uint8_t j=0;j<n;j++)b[j]=p[j]>=32&&p[j]<127?(char)p[j]:'?';
-        b[n]=0;tiny(b,0,y+i*6);p+=n;len-=n;
+        b[n]=0;tiny(b,0,y+i*7);p+=n;len-=n;
         if(!raw)while(len&&*p==' '){p++;len--;}
     }
 }
@@ -505,7 +505,7 @@ static void draw_log_packet(bool preview)
     else if(pos&&!mic&&!compressed_position(pos)&&pos[18]=='_')
         wx_valid=view_weather_parse(pos+19,end,&wx);
     if(wx_valid&&(!geo||preview||!page)){
-        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_');
+        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_',preview);
     }else if(geo){
         view_position(&target,pos,mic,end,b,preview);
     }else if(end-payload>=11&&payload[0]==':'&&payload[10]==':'){
@@ -514,10 +514,10 @@ static void draw_log_packet(bool preview)
         b[n]=0;tiny(b,0,18);
         const uint8_t *msg=payload+11,*stop=msg;
         while(stop<end&&*stop!='{')stop++;
-        view_text(msg,stop-msg,25,preview?5:3,b,false,false);
+        view_text(msg,stop-msg,25,preview?4:3,b,false,false);
     }else{
         /* Unhandled or ambiguous packet types remain readable. */
-        view_text(payload,end-payload,18,preview?6:4,b,false,pos!=NULL);
+        view_text(payload,end-payload,18,preview?5:4,b,false,pos!=NULL);
         if(pos){bool c=!mic&&compressed_position(pos);symbol_preview(pos[mic?7:c?0:8],pos[mic?6:c?9:18],113,18);}
     }
     if(!preview){

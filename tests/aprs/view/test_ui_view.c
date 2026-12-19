@@ -20,7 +20,27 @@ GUI_DisplayType_t gScreenToDisplay,gRequestDisplayScreen;
 uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH];
 static APRS_LogRecord records[64];
 static uint8_t nr;static uint32_t seq;
-static unsigned writes,nav_count,send_count,locks,body_normal;
+static unsigned writes,nav_count,send_count,locks,body_normal,body_bold;
+static bool check_packet,check_preview,painting_text;
+typedef struct{int x0,y0,x1,y1;} InkBounds;
+static InkBounds text_rects[24],ink;
+static unsigned rect_count;
+static void text_begin(void){painting_text=true;ink=(InkBounds){128,56,-1,-1};}
+static void text_end(void){
+    painting_text=false;
+    if(!check_packet||ink.x1<0||ink.y0<11||ink.y0>=49)return;
+    assert(ink.y1<=(check_preview?54:44));
+    for(unsigned i=0;i<rect_count;i++){
+        InkBounds r=text_rects[i];
+        if(r.x1<ink.x0||ink.x1<r.x0)continue;
+        /* An entire clear pixel row between vertically adjacent text. */
+        if(!(r.y1+2<=ink.y0||ink.y1+2<=r.y0)){
+            fprintf(stderr,"Text collision: (%d,%d)-(%d,%d) vs (%d,%d)-(%d,%d)\n",r.x0,r.y0,r.x1,r.y1,ink.x0,ink.y0,ink.x1,ink.y1);
+            abort();
+        }
+    }
+    assert(rect_count<sizeof text_rects/sizeof text_rects[0]);text_rects[rect_count++]=ink;
+}
 static bool send_ok=true;
 static char last_to[10],last_text[68],head[20],badge_seen[18],footer_l[32],footer_c[32],footer_r[32];
 static char drawn[4096];static size_t used;
@@ -53,22 +73,37 @@ static void log_frame(const char* call,const char* info)
 bool APP_LaunchGeoNav(const void *target){memcpy(&nav_target,target,sizeof nav_target);nav_count++;return true;}
 void UI_DisplayUnlockKeyboard(uint8_t line){(void)line;}
 void COMMON_KeypadLockToggle(void){locks++;gEeprom.KEY_LOCK=!gEeprom.KEY_LOCK;}
-void UI_DisplayClear(void){memset(gFrameBuffer,0,sizeof gFrameBuffer);used=0;body_normal=0;drawn[0]=0;head[0]=badge_seen[0]=footer_l[0]=footer_c[0]=footer_r[0]=0;}
-void UI_DrawPixelBuffer(uint8_t(*b)[128],uint8_t x,uint8_t y,bool on){assert(x<128&&y<56);if(on)b[y/8][x]|=1u<<(y%8);else b[y/8][x]&=~(1u<<(y%8));}
+void UI_DisplayClear(void){memset(gFrameBuffer,0,sizeof gFrameBuffer);used=0;body_normal=body_bold=rect_count=0;drawn[0]=0;head[0]=badge_seen[0]=footer_l[0]=footer_c[0]=footer_r[0]=0;}
+void UI_DrawPixelBuffer(uint8_t(*b)[128],uint8_t x,uint8_t y,bool on){
+    assert(x<128&&y<56);
+    if(on){
+        if(check_packet&&b[y/8][x]&(1u<<(y%8))){
+            fprintf(stderr,"Repeated pixel in packet screen at %u,%u\n",x,y);abort();
+        }
+        b[y/8][x]|=1u<<(y%8);
+        if(check_packet&&painting_text){
+            if(x<ink.x0)ink.x0=x;
+            if(x>ink.x1)ink.x1=x;
+            if(y<ink.y0)ink.y0=y;
+            if(y>ink.y1)ink.y1=y;
+        }
+    }else b[y/8][x]&=~(1u<<(y%8));
+}
 void UI_DrawLineBuffer(uint8_t(*b)[128],int16_t x,int16_t y,int16_t e,int16_t f,bool on){
     int dx=abs(e-x),dy=-abs(f-y),sx=x<e?1:-1,sy=y<f?1:-1,err=dx+dy;
     for(;;){assert(x>=0&&x<128&&y>=0&&y<56);UI_DrawPixelBuffer(b,x,y,on);if(x==e&&y==f)return;int d=2*err;if(d>=dy){err+=dy;x+=sx;}if(d<=dx){err+=dx;y+=sy;}}
 }
 void UI_GOGU_DrawDottedSeparator(uint8_t y){for(uint8_t x=1;x<127;x+=4)UI_DrawLineBuffer(gFrameBuffer,x,y,x+1,y,true);}
 void GUI_DisplaySmallest(const char*s,uint8_t x,uint8_t y,bool status,bool fill){
-    (void)status;(void)fill;assert(x+strlen(s)*4<=128&&y+6<=56);track(s);
+    (void)status;(void)fill;assert(x+strlen(s)*4<=128&&y+6<=56);track(s);text_begin();
     for(unsigned i=0;s[i];i++)if(s[i]>=' '&&s[i]<127)
         for(unsigned c=0;c<3;c++)for(unsigned j=0;j<6;j++)
             if(gFont3x5[(unsigned)s[i]-32][c]&(1u<<j))UI_DrawPixelBuffer(gFrameBuffer,x+i*4+c,y+j,true);
+    text_end();
 }
 uint8_t UI_GOGU_FormatAge(uint16_t seconds,char *b){if(seconds==UINT16_MAX)strcpy(b,"OLD");else if(seconds<60)strcpy(b,"NOW");else sprintf(b,"%u%c",seconds<3600?seconds/60u:seconds/3600u,seconds<3600?'m':'h');return strlen(b);}
 static void normal(const char*s,uint8_t x,uint8_t y,bool bold){
-    assert(x+strlen(s)*7<=128&&y+7<=56);track(s);
+    assert(x+strlen(s)*7<=128&&y+8<=56);track(s);text_begin();if(bold&&y>=11)body_bold++;
     const uint8_t *font=FONT_GetSmallFont(0,bold);
     for(unsigned i=0;s[i];i++)if(s[i]>' '&&s[i]<127){
         uint8_t glyph[6];
@@ -77,12 +112,13 @@ static void normal(const char*s,uint8_t x,uint8_t y,bool bold){
 #else
         memcpy(glyph, font+((uint8_t)s[i]-33u)*FONT_SMALL_WIDTH, sizeof(glyph));
 #endif
-        for(unsigned c=0;c<6;c++)for(unsigned j=0;j<7;j++)if(glyph[c]&(1u<<j))UI_DrawPixelBuffer(gFrameBuffer,x+i*7+c,y+j,true);
+        for(unsigned c=0;c<6;c++)for(unsigned j=0;j<8;j++)if(glyph[c]&(1u<<j))UI_DrawPixelBuffer(gFrameBuffer,x+i*7+c,y+j,true);
     }
+    text_end();
 }
 void UI_GOGU_PrintSmallAtY(const char*s,uint8_t x,uint8_t y,bool inv){(void)inv;assert(y>=11&&y+7<=46);body_normal++;normal(s,x,y,false);}
-void UI_PrintStringSmallNormal(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x,line*8,false);}
-void UI_PrintStringSmallBold(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x,line*8,true);}
+void UI_PrintStringSmallNormal(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x+1,line*8,false);}
+void UI_PrintStringSmallBold(const char*s,uint8_t x,uint8_t end,uint8_t line){if(end>x)x+=(end-x+1-strlen(s)*7)/2;normal(s,x+1,line*8,true);}
 void UI_PrintString(const char*s,uint8_t x,uint8_t end,uint8_t line,uint8_t w){(void)w;UI_PrintStringSmallNormal(s,x,end,line);}
 void UI_GOGU_DrawHeader(const char*h,const char*b){if(h){strcpy(head,h);UI_PrintStringSmallBold(h,0,127,0);}strcpy(badge_seen,b?b:"");if(b)GUI_DisplaySmallest(b,127-strlen(b)*4,2,false,true);}
 void UI_GOGU_DrawFooter(const char*a,const char*b,const char*c){strcpy(footer_l,a?a:"");strcpy(footer_c,b?b:"");strcpy(footer_r,c?c:"");UI_GOGU_DrawDottedSeparator(46);if(a)GUI_DisplaySmallest(a,1,49,false,true);if(b)GUI_DisplaySmallest(b,(128-strlen(b)*4)/2,49,false,true);if(c)GUI_DisplaySmallest(c,128-strlen(c)*4,49,false,true);}
@@ -93,7 +129,8 @@ void GENERIC_Key_PTT(bool p){(void)p;}
 void FW_ASSETS_Read(const void *src,void *dst,uint32_t n){memcpy(dst,src,n);}
 void FW_ASSETS_ReadStr(char *dst,const char *src,uint32_t n){memcpy(dst,src,n);dst[n-1]=0;}
 static void press(KEY_Code_t k){APRS_UI_Keys(k,true,false);}
-static void draw(void){APRS_UI_Display();}
+static void draw(void){check_packet=screen==PACKET;check_preview=false;APRS_UI_Display();check_packet=false;}
+static void preview_draw(void){check_packet=check_preview=true;APRS_UI_DrawPreview();check_packet=check_preview=false;}
 static void snapshot(const char *path){FILE*f=fopen(path,"wb");assert(f);fprintf(f,"P5\n128 56\n255\n");for(int y=0;y<56;y++)for(int x=0;x<128;x++)fputc(gFrameBuffer[y/8][x]&(1u<<(y%8))?0:255,f);fclose(f);}
 static void position(void){
     log_frame("TA2KRE","!3959.80N/03330.30E[Person");
@@ -102,9 +139,9 @@ static void position(void){
     assert(strstr(drawn,"LAT N39 59.80'")&&strstr(drawn,"LON E033 30.30'")&&strstr(drawn,"Person"));
     geonav_handoff_t target={0};assert(packet_target(records,&(APRS_PacketInfo){0},&target)==false);
     assert(APRS_DecodePacket(&records[0].frame,&(APRS_PacketInfo){0}));
-    snapshot("position.pgm");
+    assert(body_bold==0);snapshot("position.pgm");
     uint32_t selected=selected_sequence;uint8_t saved_page=page;
-    APRS_UI_DrawPreview();assert(screen==PACKET&&selected_sequence==selected&&page==saved_page&&writes==0&&!footer_l[0]);snapshot("preview.pgm");
+    preview_draw();assert(screen==PACKET&&selected_sequence==selected&&page==saved_page&&writes==0&&!footer_l[0]);assert(body_bold==2);snapshot("preview.pgm");
     press(KEY_STAR);draw();assert(raw_view&&strstr(drawn,"!3959.80N/03330.30E[Person"));snapshot("raw.pgm");
     press(KEY_MENU);assert(screen==TEXT&&reply_from_log&&!strcmp(to,"TA2KRE-7")&&!body[0]);
     log_frame("TA3NEW",">new packet");press(KEY_EXIT);draw();assert(screen==PACKET&&selected_sequence==selected&&!strcmp(badge_seen,"2/2")&&raw_view);
@@ -138,17 +175,32 @@ int main(void){
     log_frame("TA4WX","_12191200c315s007g011t065h62b10172");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
     assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"WIND 11km/h")&&strstr(drawn,"315 deg")&&strstr(drawn,"PRESS 1017.2hPa"));assert(body_normal==0);snapshot("weather.pgm");
-    APRS_UI_DrawPreview();assert(body_normal==0);
+    preview_draw();assert(body_normal==0&&body_bold==4);snapshot("weather-preview.pgm");
     log_frame("TA4LONG","!3746.50N/03031.00E[ABCDEFGHIJKLMNOPQRSTUVWabcdefghijklmnopqrstuvw1234567890-tail-of-preview");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
-    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTUVW")&&strstr(drawn,"abcdefghijklmnopqrstuvw")&&!strstr(drawn,"tail-of-preview")&&body_normal==0);
-    APRS_UI_DrawPreview();
-    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTUVW")&&strstr(drawn,"abcdefghijklmnopqrstuvw")&&strstr(drawn,"1234567890-tail-of-preview")&&body_normal==0);
+    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTU")&&strstr(drawn,"VWabcdefghijklmnopqrs")&&!strstr(drawn,"tail-of-preview")&&body_normal==0&&body_bold==0);snapshot("position-long.pgm");
+    preview_draw();
+    assert(strstr(drawn,"ABCDEFGHIJKLMNOPQRSTU")&&strstr(drawn,"VWabcdefghijklmnopqrs")&&strstr(drawn,"1234567890-tail-of-preview")&&body_normal==0&&body_bold==2);
     snapshot("preview-long.pgm");
+    char desc[110]="!3746.50N/03031.00E[";
+    for(unsigned i=20;i<109;i++)desc[i]="gypqj"[i%5];
+    desc[109]=0;
+    log_frame("TA4DESC",desc);APRS_UI_OpenLog();press(KEY_MENU);draw();
+    for(unsigned x=0;x<84;x++)for(unsigned y=31;y<=45;y+=7)assert(!(gFrameBuffer[y/8][x]&(1u<<(y%8))));
+    snapshot("position-descenders.pgm");preview_draw();snapshot("preview-descenders.pgm");
+    gAprsSettings.position_valid=false;draw();assert(strstr(drawn,"QTH NOT SET"));preview_draw();gAprsSettings.position_valid=true;
+    /* Static dial and filled needle have no shared pixel for all headings. */
+    unsigned char compass[16][sizeof gFrameBuffer];
+    for(unsigned i=0;i<16;i++){
+        UI_DisplayClear();check_packet=true;view_compass(i);check_packet=false;
+        memcpy(compass[i],gFrameBuffer,sizeof gFrameBuffer);
+        for(unsigned j=0;j<i;j++)assert(memcmp(compass[i],compass[j],sizeof gFrameBuffer));
+    }
+    log_frame("TA4WX","_12191200c359s999g999t999h00b65535");APRS_UI_OpenLog();press(KEY_MENU);draw();preview_draw();
     log_frame("TA4CCG",":TA4CCG-3 :Hello! APRS test message. 73 from Isparta.{42");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
     assert(strstr(drawn,"TO: TA4CCG-3")&&strstr(drawn,"Hello! APRS test message.")&&!strstr(drawn,"{42"));snapshot("message.pgm");
-    APRS_UI_DrawPreview();assert(!strstr(drawn,"{42")&&writes==0);
+    preview_draw();assert(!strstr(drawn,"{42")&&writes==0);
     press(KEY_STAR);draw();assert(strstr(drawn,"{42"));
     log_frame("TA0GAT","}TA3DEF-4>APRS,TCPIP*:!3746.50N/03031.00E[Third party");
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(!strcmp(head,"TA3DEF-4"));
@@ -160,11 +212,11 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&!strcmp(footer_c,"1: GeoNav"));
     /* Malformed/truncated info fields and extreme lengths must not read past the frame or draw outside LCD. */
     const char* bad[]={"!",";","_","_12191200t..","!9059.99N/18099.99E[","!0000.00N/00000.00E[",":ABC      :",")a!","!3746.50N/03031.00E_"};
-    for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){log_frame("TA1BAD",bad[i]);APRS_UI_OpenLog();press(KEY_MENU);draw();APRS_UI_DrawPreview();press(KEY_STAR);draw();}
+    for(unsigned i=0;i<sizeof bad/sizeof bad[0];i++){log_frame("TA1BAD",bad[i]);APRS_UI_OpenLog();press(KEY_MENU);draw();preview_draw();press(KEY_STAR);draw();}
     char long_raw[300];memset(long_raw,'Z',sizeof long_raw-1);long_raw[0]='>';long_raw[298]='Q';long_raw[299]=0;
     log_frame("TA1LNG",long_raw);APRS_UI_OpenLog();press(KEY_MENU);press(KEY_STAR);draw();assert(packet_pages==2&&page==0);
     APRS_UI_Keys(KEY_F,false,false);draw();assert(page==1&&strstr(drawn,"Q"));
-    const uint8_t prev_page=page;APRS_UI_DrawPreview();assert(page==prev_page&&raw_view&&screen==PACKET&&writes==0);
+    const uint8_t prev_page=page;preview_draw();assert(page==prev_page&&raw_view&&screen==PACKET&&writes==0);
     press(KEY_MENU);assert(screen==TEXT&&!strcmp(to,"TA1LNG-7"));press(KEY_EXIT);draw();assert(screen==PACKET&&raw_view&&page==1);
-    puts("PASS: 188 nonblank symbols + labels, long position comments, small-font weather, structured position/preview/weather/message, raw ID/pages, GeoNav, pinned reply, exit/send, lock, truncated payloads, LCD bounds");
+    puts("PASS: 188 symbols, 16 clear compass directions, long descenders and text gaps, bold preview values, compact log, RAW/GeoNav/reply/lock, malformed and maximum packets, LCD bounds");
 }

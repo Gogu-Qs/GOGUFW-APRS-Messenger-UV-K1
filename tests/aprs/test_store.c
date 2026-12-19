@@ -21,7 +21,6 @@ extern void APRS_StoreTestReboot(void);
 static bool unread,beep_pending,tx_pending,gUpdateDisplay,gUpdateStatus,preview_light,gSchedulePowerSave,main_idle;
 static uint32_t led_start,beep_due,voice_until,ack_due,ack_expires,notice_until;
 static uint16_t gBatterySaveCountdown_10ms;
-static const uint16_t battery_save_count_10ms=300;
 static uint8_t state,failure_reason;
 enum {ST_REJ=1,ST_PREVIEW};
 static char ack_peer[10],ack_id[6],tx_peer[10],tx_id[6];
@@ -54,7 +53,7 @@ static void test_receive(void)
         assert(APRS_PacketLogCount()==((mode&1)!=0)+((mode&2)!=0));
         assert(APRS_StoreCount(APRS_INBOX)==(mode&2?1:0));
         assert(APRS_StoreUnread()==((mode&2)!=0)&&unread==((mode&2)!=0)&&beep_pending==((mode&2)!=0));
-        if(mode&2){assert(gUpdateStatus&&notice_until==8000&&preview_light&&ack_expires);}
+        if(mode&2){assert(gUpdateStatus&&notice_until==12000&&gBatterySaveCountdown_10ms==1010u&&!gSchedulePowerSave&&preview_light&&ack_expires);}
         else assert(w==writes&&e==erases&&!ack_expires);
 
         // No preview outside idle main display, even if a packet is allowed.
