@@ -18,7 +18,9 @@ APRS_WatchAction APRS_WatchStep(APRS_Watch *w, uint32_t now,
         return APRS_WATCH_ENTER;
     }
     const uint32_t elapsed = now - w->start_ms;
-    if (channel_ready && (carrier || demod_activity)) {
+    /* A stuck SQL or voice on the APRS channel gets a short acquisition
+       window. Only a preamble or an active frame can extend it further. */
+    if (channel_ready && ((carrier && elapsed < 180u) || demod_activity)) {
         w->last_activity_ms = now;
         w->had_activity = true;
     }

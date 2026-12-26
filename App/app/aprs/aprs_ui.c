@@ -29,11 +29,13 @@ enum {ON,FREQ,CALL,SSID,ACK,BEEP,LED,FILT,PATH,SYMBOL,COMMENT,POSITION,PREVIEW};
 static const char items[][9] FW_ASSET={"INBOX","COMPOSE","SENT","APRS LOG"};
 static const char types[][11] FW_ASSET={"OTHER","MESSAGE","POSITION","STATUS","WEATHER","TELEMETRY","OBJECT","ITEM","QUERY","CAPABILITY","PRIVATE","MIC-E","NMEA"};
 static const char paths[][16] FW_ASSET={"DIRECT","WIDE1-1","WIDE1-1\nWIDE2-1","ARISS"};
+/* Short labels keep the frequency clear of RSSI on the packet screen. */
+static const char log_types[][8] FW_ASSET={"OTHER","MESSAGE","POS","STATUS","WEATHER","TEL","OBJECT","ITEM","QUERY","CAP","MESSAGE","MIC-E","NMEA"};
 static const char delivery[]="?+xx ";
 static uint8_t screen,home,kind,cursor_index,setting,hemisphere,page;
 static uint16_t mask;
 static uint8_t coord[13],digit_cursor,packet_pages;
-static uint32_t selected_order, selected_sequence;
+static uint32_t selected_order, selected_sequence, selected_head;
 static char to[10],body[90];
 static TEXT_INPUT_Editor_t editor;
 static const char *notice;
@@ -188,7 +190,7 @@ static void nav(KEY_Code_t k,uint8_t n,uint8_t *pos){if(!n){*pos=0;return;}if(k=
 static void compose(const char *dest,const char *text)
 {
     reply_from_log=false;strcpy(to,dest);strcpy(body,text);
-    open(TO);edit_start(to,9,0);
+    open(TO);edit_start(to,9,0);editor.address=true;
 }
 void APRS_UI_OpenSetting(uint8_t item)
 {
@@ -349,15 +351,41 @@ static void read_sms(APRS_Message *m)
 static bool selected_sms(APRS_Message *m)
 {
     uint8_t n=count();
-    for(uint8_t i=0;i<n;i++)if(APRS_StoreGet(kind,i,m)&&m->order==selected_order){cursor_index=i;return true;}
+    /* New arrivals shift an open message towards the end of the list. */
+    for(uint8_t i=cursor_index;i<n;i++)if(APRS_StoreGet(kind,i,m)&&m->order==selected_order){cursor_index=i;return true;}
     return false;
+}
+static void delete_sms(APRS_Message *m)
+{
+    m->used=false;
+    if(!APRS_StorePut(kind,cursor_index,m)){notice="STORE ERR";return;}
+    APRS_ServiceRefreshUnread();
+    if(cursor_index&&cursor_index>=count())cursor_index--;
+    open(LIST);
+}
+static void expired(uint8_t list)
+{
+    cursor_index=0;
+    open(list);
+    notice="EXPIRED";
+    title("APRS",NULL);footer(NULL,NULL,"EXIT");
+}
+static void select_packet(APRS_LogRecord *r)
+{
+    if(!APRS_PacketLogRead(cursor_index,r)){expired(LOG);return;}
+    selected_sequence=r->sequence;
+    selected_head=APRS_PacketLogHead()-cursor_index;
+    packet_pages=1;
+    open(PACKET);
 }
 static bool selected_packet(APRS_LogRecord *r)
 {
-    uint8_t n=count();if(cursor_index>=n)cursor_index=0;
-    if(cursor_index<n&&APRS_PacketLogRead(cursor_index,r)&&r->sequence==selected_sequence)return true;
-    for(uint8_t i=0;i<n;i++)if(i!=cursor_index&&APRS_PacketLogRead(i,r)&&r->sequence==selected_sequence){cursor_index=i;return true;}
-    return false;
+    /* The log only prepends. Even across sequence wrap, advance by exactly
+       the number of successful appends since this record was selected. */
+    uint32_t index=APRS_PacketLogHead()-selected_head;
+    if(index>=count()||!APRS_PacketLogRead(index,r)||r->sequence!=selected_sequence)return false;
+    cursor_index=index;
+    return true;
 }
 static void draw_edit(const char *heading,const char *text,bool single)
 {
@@ -462,7 +490,8 @@ static APRS_SIZE_OPT void draw_log_packet(bool preview)
 {
     APRS_LogRecord r;APRS_PacketInfo info;char b[34],sender[10];
     if(!(preview?APRS_PacketLogRead(0,&r):selected_packet(&r))||!APRS_DecodePacket(&r.frame,&info)){
-        if(!preview){title("APRS",NULL);footer(NULL,"EXPIRED","EXIT");}return;
+        if(!preview)expired(LOG);
+        return;
     }
     const uint8_t *raw=r.frame.bytes+info.info_offset,*end=raw+info.info_length;
     const uint8_t *payload=APRS_DecodeSource(&r.frame,&info,sender);
@@ -488,12 +517,8 @@ static APRS_SIZE_OPT void draw_log_packet(bool preview)
     }
 
     /* Metadata line: no fields overlap, even at a 3-digit frequency / RSSI. */
-    char type[11];
-    FW_ASSETS_STRCPY(type,types,info.type);
-    if(info.type==APRS_PACKET_POSITION)strcpy(type,"POS");
-    if(info.type==APRS_PACKET_CAPABILITIES)strcpy(type,"CAP");
-    if(info.type==APRS_PACKET_TELEMETRY)strcpy(type,"TEL");
-    if(info.type==APRS_PACKET_PRIVATE_MESSAGE)strcpy(type,"MESSAGE");
+    char type[8];
+    FW_ASSETS_STRCPY(type,log_types,info.type);
     snprintf(b,sizeof(b),"%s %u.%03uMHz",type,(unsigned)(r.frequency_khz/1000),(unsigned)(r.frequency_khz%1000));
     tiny(b,0,11);
     snprintf(b,sizeof(b),"%ddBm",r.rssi_dbm);tiny(b,77,11);
@@ -505,12 +530,12 @@ static APRS_SIZE_OPT void draw_log_packet(bool preview)
         wx_valid=view_weather_parse(payload+9,end,&wx);
     else if(pos&&!mic&&!compressed_position(pos)&&pos[18]=='_')
         wx_valid=view_weather_parse(pos+19,end,&wx);
-    uint8_t pages=1,weather_pages=wx_valid?(preview?1:2):0;
-    if(wx_valid&&(preview||page<weather_pages)){
-        view_weather(&wx,b,pos?(compressed_position(pos)?pos[0]:pos[8]):'/', '_',preview,page);
-        pages=weather_pages+(!preview&&geo);
+    uint8_t pages=1;
+    if(wx_valid&&(preview||!page)){
+        view_weather(&wx,b,pos?pos[8]:'/',preview);
+        pages=1+geo;
     }else if(geo){
-        view_position(&target,pos,mic,end,b,preview);pages=weather_pages+1;
+        view_position(&target,pos,mic,end,b,preview);pages=1+wx_valid;
     }else if(end-payload>=11&&payload[0]==':'&&payload[10]==':'){
         memcpy(b,"TO: ",4);memcpy(b+4,payload+1,9);uint8_t n=13;
         while(n>4&&b[n-1]==' ')n--;
@@ -546,15 +571,26 @@ void APRS_UI_Display(void)
         for(uint8_t i=0;i<4;i++){uint8_t y=UI_GOGU_CONTENT_ROW_Y(i);FW_ASSETS_STRCPY(b,items,i);UI_GOGU_PrintSmallAtY(b,1,y,false);if(i==home)UI_GOGU_InvertArea(0,63,y-1,9);}
         draw_home_icon(home);
         footer("SELECT",NULL,"EXIT");break;
-    case LIST:
-        n=count();snprintf(b,sizeof(b),"%u/%u",n?cursor_index+1:0,n);title(kind==APRS_INBOX?"INBOX":"SENT",b);if(!n)tiny("EMPTY",0,16);
+    case LIST:case LOG:
+        n=count();snprintf(b,sizeof(b),"%u/%u",n?cursor_index+1:0,n);
+        title(screen==LOG?"APRS LOG":kind==APRS_INBOX?"INBOX":"SENT",b);
+        if(!n)tiny(screen==LOG?"NO PACKETS":"EMPTY",0,16);
         for(uint8_t i=cursor_index/4*4,y=UI_GOGU_CONTENT_ROW_Y(0);i<n&&y<46;i++,y+=9){
-            if(APRS_StoreGet(kind,i,&m))snprintf(b,sizeof(b),"%c %s",kind==APRS_SENT&&m.status<5?delivery[m.status]:m.unread?'*':' ',m.peer);
-            else snprintf(b,sizeof(b),"%u EMPTY",i+1);
-            row(b,APRS_StoreAge(kind,i),y,i==cursor_index);}
-        footer("READ","F:DEL","EXIT");break;
+            uint16_t age;
+            if(screen==LOG){
+                APRS_LogRecord r;APRS_PacketInfo info;
+                if(!APRS_PacketLogRead(i,&r)||!APRS_DecodePacket(&r.frame,&info))continue;
+                snprintf(b,sizeof(b),"%s %d",info.from,r.rssi_dbm);
+                age=APRS_PacketLogAge(&r);
+            }else{
+                if(APRS_StoreGet(kind,i,&m))snprintf(b,sizeof(b),"%c %s",kind==APRS_SENT&&m.status<5?delivery[m.status]:m.unread?'*':' ',m.peer);
+                else snprintf(b,sizeof(b),"%u EMPTY",i+1);
+                age=APRS_StoreAge(kind,i);
+            }
+            row(b,age,y,i==cursor_index);}
+        footer("READ",screen==LOG?NULL:"F:DEL","EXIT");break;
     case DETAIL:
-        if(!selected_sms(&m)){title("READ",NULL);footer(NULL,"EXPIRED","EXIT");break;}
+        if(!selected_sms(&m)){expired(LIST);break;}
         snprintf(b,sizeof(b),"%u/%u",cursor_index+1,count());title(kind==APRS_INBOX?"READ":"SENT",b);
         snprintf(b,sizeof(b),"%s: %s",kind==APRS_INBOX?"FROM":"TO",m.peer);tiny(b,0,11);
         if(kind==APRS_SENT&&m.status<5){b[0]=delivery[m.status];b[1]=0;tiny(b,108,11);}
@@ -566,15 +602,6 @@ void APRS_UI_Display(void)
         footer("NEXT","F:DEL","EXIT");break;
     case TEXT:
         draw_edit("COMPOSE",body,false);footer("SEND","F:DEL","EXIT");break;
-    case LOG:
-        n=count();snprintf(b,sizeof(b),"%u/%u",n?cursor_index+1:0,n);title("APRS LOG",b);
-        if(!n)tiny("NO PACKETS",0,16);
-        for(uint8_t i=cursor_index/4*4,y=UI_GOGU_CONTENT_ROW_Y(0);i<n&&y<46;i++,y+=9){
-            APRS_LogRecord r;APRS_PacketInfo info;
-            if(APRS_PacketLogRead(i,&r)&&APRS_DecodePacket(&r.frame,&info)){
-                snprintf(b,sizeof(b),"%s %d",info.from,r.rssi_dbm);
-                row(b,APRS_PacketLogAge(&r),y,i==cursor_index);}}
-        footer("READ",NULL,"EXIT");break;
     case PACKET:draw_log_packet(false);break;
     case SETTING:
         draw_edit(setting==CALL?"CALLSIGN":"COMMENT",body,setting==CALL);
@@ -597,7 +624,7 @@ void APRS_UI_Keys(KEY_Code_t k,bool pressed,bool held)
     if(k==KEY_PTT){GENERIC_Key_PTT(pressed);return;}if(k==KEY_SIDE1||k==KEY_SIDE2)return;
     bool editing=screen==TO||screen==TEXT||screen==SETTING;
     if(editing&&k<=KEY_9){if(pressed&&!held){notice=NULL;held_digit=false;return;}if(pressed&&held){if(!held_digit){TEXT_INPUT_HandleLongKey(&editor,k);held_digit=true;refresh();}return;}if(!pressed){if(!held_digit)TEXT_INPUT_HandleKey(&editor,k);held_digit=false;refresh();}return;}
-    if(!pressed||held)return;
+    if(!pressed||(held&&(editing||screen==HOME||(k!=KEY_UP&&k!=KEY_DOWN))))return;
     notice=NULL;refresh();
     switch(screen){
     case HOME:
@@ -606,18 +633,18 @@ void APRS_UI_Keys(KEY_Code_t k,bool pressed,bool held)
         break;
     case LIST:case LOG:
         if(k==KEY_EXIT){open(HOME);break;}if(k==KEY_UP||k==KEY_DOWN){nav(k,count(),&cursor_index);break;}
-        if(k==KEY_MENU&&count()){if(screen==LOG){APRS_LogRecord r;if(APRS_PacketLogRead(cursor_index,&r)){selected_sequence=r.sequence;raw_view=false;open(PACKET);}break;}APRS_Message m;
+        if(k==KEY_MENU&&count()){if(screen==LOG){APRS_LogRecord r;raw_view=false;select_packet(&r);break;}APRS_Message m;
             bool exists=APRS_StoreGet(kind,cursor_index,&m);
             if(exists)read_sms(&m);}
-        else if(k==KEY_F&&screen==LIST&&count()){APRS_Message m={0};if(APRS_StorePut(kind,cursor_index,&m)){APRS_ServiceRefreshUnread();if(cursor_index&&cursor_index>=count())cursor_index--;}else notice="STORE ERR";}
+        else if(k==KEY_F&&screen==LIST&&count()){APRS_Message m={0};delete_sms(&m);}
         break;
     case DETAIL:
         if(k==KEY_EXIT)open(LIST);
         else if(k==KEY_UP||k==KEY_DOWN){
-            APRS_Message m;selected_sms(&m);nav(k,count(),&cursor_index);
+            APRS_Message m;if(!selected_sms(&m)){expired(LIST);break;}nav(k,count(),&cursor_index);
             if(APRS_StoreGet(kind,cursor_index,&m))read_sms(&m);
         }else if(k==KEY_MENU){APRS_Message m={0};if(selected_sms(&m))compose(m.peer,kind==APRS_SENT?m.text:"");}
-        else if(k==KEY_F){APRS_Message m={0};if(selected_sms(&m)){m.used=false;if(APRS_StorePut(kind,cursor_index,&m)){APRS_ServiceRefreshUnread();if(cursor_index&&cursor_index>=count())cursor_index--;open(LIST);}}}
+        else if(k==KEY_F){APRS_Message m;if(selected_sms(&m))delete_sms(&m);else expired(LIST);}
         break;
     case PACKET:
         if(k==KEY_1)open_geonav();
@@ -625,13 +652,15 @@ void APRS_UI_Keys(KEY_Code_t k,bool pressed,bool held)
         else if(k==KEY_STAR){raw_view=!raw_view;page=0;packet_pages=1;}
         else if(k==KEY_F)nav(KEY_DOWN,packet_pages,&page);
         else if(k==KEY_MENU)log_reply();
-        else if(k==KEY_UP||k==KEY_DOWN){APRS_LogRecord r;selected_packet(&r);nav(k,count(),&cursor_index);
-            if(APRS_PacketLogRead(cursor_index,&r)){selected_sequence=r.sequence;page=0;packet_pages=1;}}
+        else if(k==KEY_UP||k==KEY_DOWN){APRS_LogRecord r;if(!selected_packet(&r)){expired(LOG);break;}
+            nav(k,count(),&cursor_index);select_packet(&r);}
         break;
     case TO:
         if(k==KEY_EXIT){open(HOME);break;}if(k==KEY_MENU){char normalized[10];TEXT_INPUT_Commit(&editor);if(APRS_NormalizeAddress(to,normalized)){strcpy(to,normalized);open(TEXT);edit_start(body,67,0);}else notice="INVALID";break;}TEXT_INPUT_HandleKey(&editor,k);break;
     case TEXT:
-        if(k==KEY_EXIT){finish_compose();break;}if(k==KEY_MENU){TEXT_INPUT_Commit(&editor);if(APRS_ServiceSend(to,body))finish_compose();break;}TEXT_INPUT_HandleKey(&editor,k);break;
+        if(k==KEY_EXIT){finish_compose();break;}if(k==KEY_MENU){TEXT_INPUT_Commit(&editor);if(APRS_ServiceSend(to,body)){
+            reply_from_log=false;home=2;kind=APRS_SENT;cursor_index=0;open(LIST);
+        }break;}TEXT_INPUT_HandleKey(&editor,k);break;
     case SETTING:
         if(k==KEY_EXIT){leave();break;}
         if(k==KEY_MENU){TEXT_INPUT_Commit(&editor);save_setting();break;}

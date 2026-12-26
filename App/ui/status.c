@@ -62,9 +62,9 @@ static const uint8_t BITMAP_MSG_ENVELOPE[11] FW_ASSET = {
 };
 #endif
 #ifdef ENABLE_GOGUFW_APRS_CORE
-/* Approved v0.2.3 dish icon. */
-static const uint8_t BITMAP_APRS[9] FW_ASSET = {
-    0x40,0x67,0x5e,0x18,0x34,0x32,0x24,0x02,0x00
+/* Same idle APRS indicator as UV-K10 Pro. */
+static const uint8_t BITMAP_APRS[8] FW_ASSET = {
+    0x3e,0x7f,0x43,0x6d,0x6d,0x43,0x7f,0x3e
 };
 #endif
 #ifdef ENABLE_MESSENGER

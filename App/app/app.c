@@ -1580,9 +1580,6 @@ static void HandleVox(void)
 __attribute__((noinline))
 void APP_Update(void)
 {
-#ifdef ENABLE_GOGUFW_APRS_CORE
-    APRS_ServiceTick();
-#endif
 #ifdef ENABLE_FEAT_F4HWN_K5VIEWER
     // Parse incoming packets on every tick so serial keys are never missed,
     // regardless of whether the screen needs redrawing.
@@ -1608,6 +1605,7 @@ void APP_Update(void)
 #endif
 
 #ifdef ENABLE_GOGUFW_APRS_CORE
+    APRS_ServiceTick();
     if(APRS_ServiceOwnsRadio())return;
 #endif
 #ifdef ENABLE_FEAT_F4HWN
@@ -1749,6 +1747,10 @@ void APP_Update(void)
 #endif
         && gEeprom.DUAL_WATCH != DUAL_WATCH_OFF
         && gScheduleDualWatch
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        && ((gCurrentFunction==FUNCTION_FOREGROUND && !g_SquelchLost) ||
+            (gCurrentFunction==FUNCTION_INCOMING && gCurrentCodeType!=CODE_TYPE_OFF))
+#endif
         && gScanStateDir == SCAN_OFF
         && !gPttIsPressed
         && gCurrentFunction != FUNCTION_POWER_SAVE
@@ -1792,6 +1794,9 @@ void APP_Update(void)
 
     if (gSchedulePowerSave) {
         if (gPttIsPressed
+#ifdef ENABLE_GOGUFW_APRS_CORE
+            || gCurrentFunction!=FUNCTION_FOREGROUND || g_SquelchLost
+#endif
             || gKeyBeingHeld
             || gEeprom.BATTERY_SAVE == 0
             || gScanStateDir != SCAN_OFF
@@ -2127,11 +2132,29 @@ void APP_TimeSlice10ms(void)
 
     UI_MAIN_TimeSlice10ms();   // scan-list name hold countdown (10 ms resolution)
 
-    if (gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
+    if ((gCurrentFunction != FUNCTION_POWER_SAVE || !gRxIdleMode)
 #ifdef ENABLE_GOGUFW_APRS_CORE
-        if(!APRS_ServiceOwnsRadio())
+        && !APRS_ServiceOwnsRadio()
 #endif
+    ) {
         CheckRadioInterrupts();
+#ifdef ENABLE_GOGUFW_APRS_CORE
+        /* An already open carrier may not generate an edge after retuning. */
+        if (gAprsSettings.enabled && !gMonitor && gScanStateDir==SCAN_OFF &&
+            !gCssBackgroundScan && !SCANNER_IsScanning() &&
+            (gCurrentFunction==FUNCTION_FOREGROUND || gCurrentFunction==FUNCTION_POWER_SAVE ||
+             gCurrentFunction==FUNCTION_INCOMING || gCurrentFunction==FUNCTION_RECEIVE)) {
+            bool open=(!gRxSettleTicks || !--gRxSettleTicks) && (BK4819_ReadRegister(BK4819_REG_0C)&2u);
+            if(open!=g_SquelchLost){
+                g_SquelchLost=open;
+                BK4819_ToggleGpioOut(BK4819_GPIO6_PIN2_GREEN,open);
+#ifdef ENABLE_FEAT_F4HWN_RX_TX_TIMER
+                if(open)gRxTimerCountdown_500ms=7200;
+#endif
+            }
+        }
+#endif
+    }
 #ifdef ENABLE_FEAT_F4HWN_ACTION_PICKER
     if (gActionPickerKey != 0 && FUNCTION_IsRx()) {
         gActionPickerKey = 0;

@@ -10,6 +10,7 @@ typedef struct {
     uint8_t len;
     uint8_t cursor;
     bool upper;
+    bool address;
     uint8_t mode; /* 0=upper(B), 1=lower(b), 2=numeric(2) */
     KEY_Code_t pending_key;
     uint8_t cycle_index;

@@ -144,24 +144,20 @@ static bool view_weather_parse(const uint8_t *p,const uint8_t *end,ViewWX *w)
     }
     return w->flags!=0;
 }
-static APRS_SIZE_OPT void view_weather(const ViewWX *w,char *b,uint8_t table,uint8_t code,bool preview,uint8_t detail_page)
+static APRS_SIZE_OPT void view_weather(const ViewWX *w,char *b,uint8_t table,bool preview)
 {
     if(w->flags&WX_TEMP){
         unsigned a=view_abs(w->temp);snprintf(b,34,"%s%u.%u C",w->temp<0?"-":"",a/10,a%10);
     }else strcpy(b,"-- C");
-    if(preview||!detail_page){UI_PrintStringSmallBold(b,0,0,3);tiny("TEMP",0,18);}
+    UI_PrintStringSmallBold(b,0,0,3);tiny("TEMP",0,18);
     if(w->flags&WX_HUM)snprintf(b,34,"%u%%",(unsigned)w->humidity);else strcpy(b,"--%");
-    if(preview||!detail_page){UI_PrintStringSmallBold(b,64,0,3);tiny("HUMIDITY",64,18);}
-    if(w->flags&WX_WIND)snprintf(b,34,"WIND %ukm/h",(unsigned)w->wind);else strcpy(b,"WIND --");
-    if(preview)UI_PrintStringSmallBold(b+5,0,0,5);
-    else if(detail_page)UI_PrintStringSmallBold(b+5,0,0,3);
-    if(w->flags&WX_DIR){
-        snprintf(b,34,preview?"WIND %03u deg":"DIR %03u",(unsigned)w->dir);
-        if(preview||detail_page)tiny(b,0,preview?32:18);
-    }else if(preview||detail_page)tiny("WIND",0,preview?32:18);
-    if(w->flags&WX_PRESS)snprintf(b,34,"PRESS %u.%uhPa",w->pressure/10u,w->pressure%10u);
-    else strcpy(b,"PRESS --");
-    if(preview){UI_PrintStringSmallBold(b+6,64,0,5);tiny("PRESS",64,32);}
-    else if(detail_page){UI_PrintStringSmallBold(b+6,64,0,3);tiny("PRESS",64,18);}
-    if(preview||!detail_page)symbol_preview(table,code,112,18);
+    UI_PrintStringSmallBold(b,64,0,3);tiny("HUMIDITY",64,18);
+    if(w->flags&WX_DIR)snprintf(b,34,"WIND %03u deg",(unsigned)w->dir);else strcpy(b,"WIND");
+    tiny(b,0,32);tiny("PRESS",64,32);
+    if(w->flags&WX_WIND)snprintf(b,34,"%ukm/h",(unsigned)w->wind);else strcpy(b,"--");
+    if(preview)UI_PrintStringSmallBold(b,0,0,5);else tiny(b,0,39);
+    if(w->flags&WX_PRESS)snprintf(b,34,"%u.%uhPa",w->pressure/10u,w->pressure%10u);
+    else strcpy(b,"--");
+    if(preview)UI_PrintStringSmallBold(b,64,0,5);else tiny(b,64,39);
+    symbol_preview(table,'_',112,18);
 }

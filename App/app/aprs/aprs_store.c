@@ -142,6 +142,7 @@ static bool open_log(void){if(log_ready)return true;APRS_LogPort p={NULL,flash_r
 bool APRS_PacketLogAppend(const APRS_Frame *f,uint32_t t,uint32_t freq,int16_t rssi){if(!open_log())return false;bool ok=APRS_LogAppend(&packet_log,f,t,freq,rssi);if(!ok)log_ready=false;return ok;}
 bool APRS_PacketLogRead(uint8_t i,APRS_LogRecord *r){return i<APRS_LOG_LIMIT&&open_log()&&APRS_LogRead(&packet_log,i,r);}
 uint16_t APRS_PacketLogAge(const APRS_LogRecord *r){return (int32_t)(r->sequence-log_boot_sequence)>0?age_since(r->uptime_seconds):APRS_AGE_OLD;}
+uint32_t APRS_PacketLogHead(void){return packet_log.sequence;}
 uint8_t APRS_PacketLogCount(void){if(!open_log())return 0;return packet_log.count>APRS_LOG_LIMIT?APRS_LOG_LIMIT:packet_log.count;}
 #ifdef APRS_STORE_HOST_TEST
 void APRS_StoreTestReboot(void){initialized=valid_bank=writable=log_ready=log_boot_known=false;memset(born,0,sizeof born);generation=next_order=bank=next_record=0;memset(&packet_log,0,sizeof packet_log);}

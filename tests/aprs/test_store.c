@@ -11,7 +11,8 @@ int32_t RX_freq_check(uint32_t f){return f<1800000u||f>99999900u;}
 static uint8_t flash[GOGU_APRS_LOG_END-GOGU_APRS_VAULT_BASE];
 static uint32_t writes, erases, fail_at;
 static uint32_t offset(uint32_t addr,uint32_t n){assert(addr>=GOGU_APRS_VAULT_BASE&&addr<=GOGU_APRS_LOG_END&&n<=GOGU_APRS_LOG_END-addr);return addr-GOGU_APRS_VAULT_BASE;}
-void PY25Q16_ReadBufferSafe(uint32_t a,void *b,uint32_t n){memcpy(b,flash+offset(a,n),n);}
+static unsigned flash_reads;
+void PY25Q16_ReadBufferSafe(uint32_t a,void *b,uint32_t n){flash_reads++;memcpy(b,flash+offset(a,n),n);}
 void PY25Q16_WriteBuffer(uint32_t a,const void *b,uint32_t n,bool append){(void)append;uint8_t *p=flash+offset(a,n);if(++writes==fail_at)return;for(uint32_t i=0;i<n;i++){uint8_t x=((const uint8_t*)b)[i];assert((p[i]&x)==x);p[i]&=x;}}
 void PY25Q16_SectorErase(uint32_t a){assert(a%4096==0);erases++;memset(flash+offset(a,4096),0xff,4096);}
 extern void APRS_StoreTestReboot(void);
@@ -254,6 +255,13 @@ int main(void){
     APRS_Frame f;assert(APRS_BuildSms(&f,"TA1ABC",APRS_PATH_DIRECT,"TA4CCG-6","hello","123"));
     for(unsigned i=0;i<150;i++)assert(APRS_PacketLogAppend(&f,i,144800,-80));
     assert(APRS_PacketLogCount()==64);APRS_StoreTestReboot();assert(APRS_PacketLogCount()==64);APRS_LogRecord r;assert(APRS_PacketLogRead(0,&r)&&r.uptime_seconds==149);assert(APRS_PacketLogRead(63,&r)&&r.uptime_seconds==86);assert(!APRS_PacketLogRead(64,&r));
+    for(unsigned i=0;i<64;i++){
+        flash_reads=0;
+        assert(APRS_PacketLogRead(i,&r)&&r.uptime_seconds==149-i);
+        assert(flash_reads==2 && r.sequence==APRS_PacketLogHead()-i);
+    }
+    assert(APRS_PacketLogAppend(&f,150,144800,-80));
+    assert(APRS_PacketLogRead(63,&r)&&r.uptime_seconds==87);
     test_receive();test_position_filters();test_chirp_profile();test_age();
     memset(flash,0xff,sizeof flash);flash[0]=0;APRS_StoreTestReboot();before=writes;uint32_t e=erases;assert(!APRS_StoreInit());assert(!APRS_StoreProfile()&&writes==before&&erases==e);
     puts("PASS: persistent profile, SMS, vault rotation, interrupted commit, 64-packet log, address bounds, foreign vault protection");

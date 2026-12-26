@@ -35,6 +35,9 @@ enum FUNCTION_Type_t
 typedef enum FUNCTION_Type_t FUNCTION_Type_t;
 
 extern FUNCTION_Type_t       gCurrentFunction;
+#ifdef ENABLE_GOGUFW_APRS_CORE
+extern uint8_t gRxSettleTicks;
+#endif
 
 void FUNCTION_Init(void);
 void FUNCTION_Select(FUNCTION_Type_t Function);

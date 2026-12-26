@@ -27,14 +27,23 @@ typedef struct {
     uint16_t n, crc;
     uint8_t wa, wb, last, sr, ones, byte, nb, inframe;
     uint16_t ready_len;
+#ifdef APRS_TRACK_ACTIVITY
+    uint8_t pre,bits,hdr;
+#endif
     uint8_t buf[RX_FRAME_MAX];
 } sl_t;
 
 __attribute__((noinline))
 static void hdlcBit(sl_t *m, uint8_t bit)
 {
+#ifdef APRS_TRACK_ACTIVITY
+    if(m->bits<255u)m->bits++;
+#endif
     m->sr = (uint8_t)((m->sr >> 1) | (bit << 7));
     if (m->sr == 0x7eu) {
+#ifdef APRS_TRACK_ACTIVITY
+        m->pre=m->bits==8u;m->bits=0;m->hdr=1;
+#endif
         if (m->inframe && m->n >= 18u && m->crc == 0xf0b8u)
             m->ready_len = m->n;
         m->inframe = 1;
@@ -57,6 +66,9 @@ static void hdlcBit(sl_t *m, uint8_t bit)
         if (!m->n && ((m->byte & 1u) || !callsign_char((char)(m->byte >> 1))))
             m->inframe = 0;
         else if (m->n < RX_FRAME_MAX) {
+#ifdef APRS_TRACK_ACTIVITY
+            if(m->n<6 && ((m->byte&1u)||!callsign_char((char)(m->byte>>1))))m->hdr=0;
+#endif
             m->crc = ax25_crc_byte(m->crc, m->byte);
             m->buf[m->n++] = m->byte;
         } else m->inframe = 0;

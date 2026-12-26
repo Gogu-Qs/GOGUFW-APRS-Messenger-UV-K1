@@ -13,6 +13,7 @@
  * from a timer/DMA ring). No Flash, display or RF calls occur in this module.
  */
 void APRS_RxInit(void);
+bool APRS_RxBusy(void);
 void APRS_RxDiscontinuity(void); /* retune, ADC battery sample, TX or missed samples */
 void APRS_RxFeedSample(uint16_t sample);
 bool APRS_RxPop(APRS_Frame *out);

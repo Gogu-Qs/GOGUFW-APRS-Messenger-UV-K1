@@ -85,3 +85,20 @@ tests exercise the actual firmware's profile import/export and interruption.
   Weather details use two footer-safe pages. Long structured packet text uses
   short F for `F:1/N` pages; `*` remains the structured/RAW toggle, and RAW
   retains its independent paging.
+
+## v0.3.5 — UV-K1
+- Adapt the UV-K10 Pro live squelch check after retuning, 180/280 ms voice
+  windows, dual-watch and sleep guards to the UV-K1 TIM2/PA4 receiver.
+  Carrier alone extends acquisition briefly. Bell 202 flag trains and
+  plausible frames keep the APRS window open up to its existing limit.
+- Use the K10 Pro idle APRS icon. In TO, tap 1 in letter mode for a dash,
+  hold for digit 1. An accepted send opens the newest Sent row while
+  delivery is pending. Cancel still returns to the original Log packet.
+- Direction repeats work in all three lists and readers. The 8-sector
+  packet ring uses an 11-byte RAM validity map rebuilt at open. A read
+  checks the selected record's CRC. An expired selection returns to the
+  list with EXPIRED. Storage addresses and on-flash formats are unchanged.
+- Weather shows temperature, humidity, wind direction/speed and pressure
+  together. F opens location when present. Star toggles RAW.
+- Bench checks pending on UV-K1: voice RX on A/B with APRS enabled,
+  CTCSS/DCS, power save, PTT, asset install, packet hold and log rollover.

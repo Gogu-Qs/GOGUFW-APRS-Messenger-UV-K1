@@ -38,4 +38,5 @@ bool APRS_PacketLogAppend(const APRS_Frame *,uint32_t,uint32_t,int16_t);
 bool APRS_PacketLogRead(uint8_t,APRS_LogRecord *);
 uint16_t APRS_PacketLogAge(const APRS_LogRecord *);
 uint8_t APRS_PacketLogCount(void);
+uint32_t APRS_PacketLogHead(void);
 #endif

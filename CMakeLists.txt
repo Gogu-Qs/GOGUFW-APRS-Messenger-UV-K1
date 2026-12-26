@@ -133,8 +133,8 @@ if(ENABLE_LTO)
     endif()
     if(ENABLE_GOGUFW_APRS_CORE)
         # GCC 15.2: this combination reduces resident Thumb code size.
-        target_compile_options(${EXE_NAME} PRIVATE -fipa-pta -freorder-blocks -fno-tree-dominator-opts)
-        target_link_options(${EXE_NAME} PRIVATE -fipa-pta -freorder-blocks -fno-tree-dominator-opts)
+        target_compile_options(${EXE_NAME} PRIVATE -fipa-pta -freorder-blocks -fno-tree-dominator-opts -fno-move-loop-invariants)
+        target_link_options(${EXE_NAME} PRIVATE -fipa-pta -freorder-blocks -fno-tree-dominator-opts -fno-move-loop-invariants)
     endif()
     # The multiboot RAM stub must stay a plain object: check_mb_ramfunc.cmake
     # inspects its .MBRamFunc input section in the map, and LTO would merge

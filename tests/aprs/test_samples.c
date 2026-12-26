@@ -19,10 +19,13 @@ void FW_ASSETS_Read(const void *src, void *dst, uint32_t len)
 int main(void)
 {
     APRS_RxInit();
+    assert(!APRS_RxBusy());
+    unsigned busy_samples=0;
     unsigned count = 0, addressed = 0, positions = 0, statuses = 0, third = 0;
     uint8_t bytes[2];
     while (fread(bytes, sizeof(bytes), 1u, stdin) == 1u) {
         APRS_RxFeedSample((uint16_t)bytes[0] | (uint16_t)bytes[1] << 8u);
+        busy_samples+=APRS_RxBusy();
         APRS_Frame frame;
         while (APRS_RxPop(&frame)) {
             APRS_PacketInfo packet;
@@ -39,6 +42,9 @@ int main(void)
             }
         }
     }
+    assert(busy_samples>9600);
+    APRS_RxDiscontinuity();
+    assert(!APRS_RxBusy());
     assert(count == 5u && addressed == 2u && positions == 1u && statuses == 1u &&
            third == 1u && APRS_RxDropped() == 0u);
     printf("PASS: 5 distinct frames, 2 addressed SMS (direct + iGate), position/status, rejects bad FCS\n");

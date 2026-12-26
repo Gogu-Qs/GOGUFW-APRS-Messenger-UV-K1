@@ -26,6 +26,8 @@ typedef struct {
     uint16_t slots, next, count;
     uint32_t sequence;
     bool ready;
+    /* In-memory index only. One bit per physical slot in the 8-sector vault. */
+    uint8_t valid[APRS_LOG_SLOTS_PER_SECTOR];
 } APRS_Log;
 
 typedef struct {

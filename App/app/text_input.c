@@ -47,6 +47,7 @@ void TEXT_INPUT_Start(TEXT_INPUT_Editor_t *ed, char *buf, uint8_t max_len)
     ed->buffer[ed->len] = 0;
     ed->cursor = ed->len;
     ed->upper = true;
+    ed->address = false;
     ed->mode = 0;
     ed->pending_key = KEY_INVALID;
     ed->cycle_index = 0;
@@ -110,7 +111,7 @@ bool TEXT_INPUT_HandleKey(TEXT_INPUT_Editor_t *ed, KEY_Code_t key)
         return true;
     }
 
-    const char *chars = map_chars(key);
+    const char *chars = ed->address && key == KEY_1 ? "-" : map_chars(key);
     uint8_t n = (uint8_t)strlen(chars);
     if (n == 0) return false;
 

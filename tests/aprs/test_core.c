@@ -156,6 +156,13 @@ int main(void)
         last = record.sequence;
     }
     APRS_Watch watch = {0};
+    assert(APRS_WatchStep(&watch,0,true,true,true,false,false,false)==APRS_WATCH_ENTER);
+    assert(APRS_WatchStep(&watch,170,true,true,false,true,true,false)==APRS_WATCH_HOLD);
+    assert(APRS_WatchStep(&watch,250,true,true,false,true,true,false)==APRS_WATCH_LEAVE);
+    assert(APRS_WatchStep(&watch,300,true,true,true,false,false,false)==APRS_WATCH_ENTER);
+    assert(APRS_WatchStep(&watch,470,true,true,false,true,true,false)==APRS_WATCH_HOLD);
+    assert(APRS_WatchStep(&watch,550,true,true,false,true,false,true)==APRS_WATCH_HOLD);
+    assert(APRS_WatchStep(&watch,630,true,true,false,true,false,false)==APRS_WATCH_LEAVE);
     assert(APRS_WatchStep(&watch, 0, true, true, true, false, false, false) == APRS_WATCH_ENTER);
     assert(APRS_WatchStep(&watch, 100, true, true, false, true, false, false) == APRS_WATCH_HOLD);
     assert(APRS_WatchStep(&watch, 150, true, true, false, true, false, false) == APRS_WATCH_LEAVE);

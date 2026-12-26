@@ -57,8 +57,14 @@ bool FUNCTION_IsRx()
            gCurrentFunction == FUNCTION_RECEIVE;
 }
 
+#ifdef ENABLE_GOGUFW_APRS_CORE
+uint8_t gRxSettleTicks;
+#endif
 void FUNCTION_Init(void)
 {
+#ifdef ENABLE_GOGUFW_APRS_CORE
+    gRxSettleTicks = 3;
+#endif
     g_CxCSS_TAIL_Found = false;
     g_CDCSS_Lost       = false;
     g_CTCSS_Lost       = false;

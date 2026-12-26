@@ -147,8 +147,12 @@ void APRS_ServiceRelease(void)
 {
     if(!watch.active&&!capture)return;
     adc_stop();watch.active=false;led_state=0;
-    RADIO_SetupRegisters(false);voice_until=now_ms()+140u;
-    if(gEeprom.DUAL_WATCH!=DUAL_WATCH_OFF)gScheduleDualWatch=true;
+    RADIO_SetupRegisters(false);voice_until=now_ms()+180u;
+    if(gEeprom.DUAL_WATCH!=DUAL_WATCH_OFF){
+        gScheduleDualWatch=false;
+        gDualWatchCountdown_10ms=dual_watch_count_toggle_10ms;
+        voice_until+=100u;
+    }
 }
 /* Overlay apps run synchronously with the APRS sample IRQ stopped.
  * Only the disposable decoder work area is borrowed by their deeper stack.
@@ -160,6 +164,7 @@ void APRS_ServiceOverlayBegin(void)
 void APRS_ServiceOverlayEnd(void)
 {
     APRS_RxInit();gAprsOverlayActive=false;
+    voice_until=now_ms()+280u;
 }
 static uint32_t cycles(void)
 {
@@ -281,7 +286,7 @@ void APRS_ServiceTick(void)
         }
         bool c=carrier();
         notification(c);
-        if(APRS_WatchStep(&watch,now,true,true,false,true,c,false)==APRS_WATCH_LEAVE){
+        if(APRS_WatchStep(&watch,now,true,true,false,true,c,APRS_RxBusy())==APRS_WATCH_LEAVE){
             /* Watch model cleared the flag; capture remains owned until stop. */
             APRS_ServiceRelease();
         }
@@ -300,7 +305,7 @@ void APRS_ServiceTick(void)
     ps_window=false;
     notification(false);now=now_ms();
     if(due(now,battery_due)){BATTERY_Sample(true);battery_due=now+2000u;}
-    if(!due(now,voice_until))return;
+    if(!due(now,voice_until)||carrier())return;
     char source[10];APRS_Frame f;
     if(APRS_SettingsAddress(&gAprsSettings,source)){
         if(ack_expires&&due(now,ack_due)){
@@ -329,7 +334,7 @@ void APRS_ServiceTick(void)
 bool APRS_ServicePowerSaveWindow(void)
 {
     if(ps_window){ps_window=false;return false;}
-    if(!eligible())return false;
+    if(!eligible()||carrier())return false;
     ps_window=true;
     APRS_WatchStep(&watch,now_ms(),true,true,true,false,false,false);
     tune();adc_start();return true;

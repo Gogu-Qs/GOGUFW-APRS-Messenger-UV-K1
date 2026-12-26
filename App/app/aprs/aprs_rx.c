@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "../../apps/aprsmsg/aprsmsg_frame.h"
+#define APRS_TRACK_ACTIVITY
 #include "../../apps/aprsmsgrx/demod.h"
 
 #define RX_QUEUE_SIZE 2u
@@ -32,6 +33,16 @@ static const int8_t cosines[56] = {
     -127, -17, 123, 49, -110, -77, 90, 101, -64, -117, 33, 126,
     0, -126, -33, 117, 63, -101, -90, 77, 110, -49, -123, 17
 };
+
+/* Advisory snapshot only. The ISR owns the slicers. */
+bool APRS_RxBusy(void)
+{
+    for(unsigned i=0;i<3;i++){
+        const volatile sl_t *s=&slicers[i];
+        if((s->pre && s->bits<24u)||(s->inframe && s->n && s->hdr))return true;
+    }
+    return false;
+}
 
 void APRS_RxDiscontinuity(void)
 {

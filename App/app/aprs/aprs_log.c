@@ -53,12 +53,17 @@ static int read_record(const APRS_Log *l, uint16_t slot, APRS_LogRecord *out)
     return 1;
 }
 
+static void mark_valid(APRS_Log *l,uint16_t slot)
+{
+    l->valid[slot/8]|=1u<<(slot%8);
+}
+
 bool APRS_LogOpen(APRS_Log *l, const APRS_LogPort *p)
 {
     if (!l) return false;
     l->ready = false;
     if (!p || !p->read || !p->program || !p->erase || p->sectors < 2u ||
-        p->sectors > UINT16_MAX / APRS_LOG_SLOTS_PER_SECTOR ||
+        p->sectors > 8u ||
         p->base % APRS_LOG_SECTOR_SIZE ||
         (uint32_t)p->sectors > (UINT32_MAX - p->base) / APRS_LOG_SECTOR_SIZE)
         return false;
@@ -67,12 +72,13 @@ bool APRS_LogOpen(APRS_Log *l, const APRS_LogPort *p)
     l->sequence = 0;
     l->next = 0;
     l->count = 0;
+    memset(l->valid,0,sizeof l->valid);
     bool found = false;
     for (uint16_t i = 0; i < l->slots; ++i) {
         APRS_LogRecord record;
         const int state = read_record(l, i, &record);
         if (state < 0) return false;
-        if(state)++l->count;
+        if(state){++l->count;mark_valid(l,i);}
         if (state && (!found || (int32_t)(record.sequence - l->sequence) > 0)) {
             found = true;
             l->sequence = record.sequence;
@@ -106,10 +112,10 @@ bool APRS_LogAppend(APRS_Log *l, const APRS_Frame *frame,
         const uint32_t address = slot_address(l, l->next);
         if (l->next % APRS_LOG_SLOTS_PER_SECTOR == 0u) {
             for(uint16_t j=0;j<APRS_LOG_SLOTS_PER_SECTOR;j++){
-                APRS_LogRecord old;
-                int state=read_record(l,l->next+j,&old);
-                if(state<0)goto failure;
-                if(state&&l->count)--l->count;
+                uint16_t slot=l->next+j;
+                uint8_t mask=1u<<(slot%8);
+                if(l->valid[slot/8]&mask)--l->count;
+                l->valid[slot/8]&=~mask;
             }
             if (!l->port.erase(l->port.context, address)) goto failure;
         } else {
@@ -127,6 +133,7 @@ bool APRS_LogAppend(APRS_Log *l, const APRS_Frame *frame,
             !l->port.program(l->port.context,address+HEADER_SIZE,frame->bytes,frame->length) ||
             !l->port.program(l->port.context,address,&h.magic,4u)) goto failure;
         ++l->sequence;
+        mark_valid(l,l->next);
         ++l->count;
         l->next = (uint16_t)((l->next + 1u) % l->slots);
         return true;
@@ -144,9 +151,8 @@ bool APRS_LogRead(const APRS_Log *l, uint16_t index, APRS_LogRecord *out)
     uint16_t slot = l->next;
     for (uint16_t n = 0; n < l->slots; ++n) {
         slot = slot ? (uint16_t)(slot - 1u) : (uint16_t)(l->slots - 1u);
-        const int state = read_record(l, slot, out);
-        if (state < 0) return false;
-        if (state && index-- == 0u) return true;
+        if((l->valid[slot/8]&(1u<<(slot%8))) && index--==0u)
+            return read_record(l,slot,out)==1;
     }
     return false;
 }

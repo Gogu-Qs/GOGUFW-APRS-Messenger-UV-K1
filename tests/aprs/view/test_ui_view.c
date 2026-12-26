@@ -19,7 +19,7 @@ int32_t gSubMenuSelection;
 GUI_DisplayType_t gScreenToDisplay,gRequestDisplayScreen;
 uint8_t gFrameBuffer[FRAME_LINES][LCD_WIDTH];
 static APRS_LogRecord records[64];
-static uint8_t nr;static uint32_t seq;
+static uint8_t nr;static uint32_t seq,reads;
 static unsigned writes,nav_count,send_count,locks,body_normal,body_bold;
 static bool check_packet,check_preview,painting_text;
 typedef struct{int x0,y0,x1,y1;} InkBounds;
@@ -54,16 +54,22 @@ bool APRS_ServiceSend(const char*t,const char*s){strcpy(last_to,t);strcpy(last_t
 void APRS_ServiceRefreshUnread(void){writes++;}
 void APRS_ServiceDrawSendNotice(bool main_screen){(void)main_screen;}
 bool APRS_StorePut(uint8_t k,uint8_t i,const APRS_Message*m){(void)k;(void)i;(void)m;writes++;return true;}
-bool APRS_StoreGet(uint8_t k,uint8_t i,APRS_Message*m){(void)k;(void)i;(void)m;return false;}
-uint8_t APRS_StoreCount(uint8_t k){(void)k;return 0;}
+static uint32_t newest;
+uint8_t APRS_StoreCount(uint8_t k){return k==APRS_INBOX?APRS_INBOX_MAX:APRS_SENT_MAX;}
+bool APRS_StoreGet(uint8_t k,uint8_t i,APRS_Message*m){
+    if(i>=APRS_StoreCount(k))return false;
+    *m=(APRS_Message){.order=newest-i,.used=true,.peer="TA1ABC-1",.text="test"};return true;
+}
 uint16_t APRS_StoreAge(uint8_t k,uint8_t i){(void)k;(void)i;return 0;}
 bool APRS_StoreProfile(void){writes++;return true;}
-bool APRS_PacketLogRead(uint8_t i,APRS_LogRecord*r){if(i>=nr)return false;*r=records[i];return true;}
+bool APRS_PacketLogRead(uint8_t i,APRS_LogRecord*r){reads++;if(i>=nr)return false;*r=records[i];return true;}
 uint8_t APRS_PacketLogCount(void){return nr;}
+uint32_t APRS_PacketLogHead(void){return seq;}
 uint16_t APRS_PacketLogAge(const APRS_LogRecord*r){return r->uptime_seconds;}
 static void log_frame(const char* call,const char* info)
 {
-    assert(nr<64);memmove(records+1,records,nr++*sizeof(records[0]));
+    if(nr<64)nr++;
+    memmove(records+1,records,(nr-1)*sizeof(records[0]));
     APRS_LogRecord *r=records;memset(r,0,sizeof(*r));r->sequence=++seq;r->frequency_khz=144800;r->rssi_dbm=-89;r->uptime_seconds=120;
     uint8_t *p=ax25_ui_header(r->frame.bytes,call,7);size_t n=strlen(info);
     assert(p-r->frame.bytes+n+2<=sizeof r->frame.bytes);memcpy(p,info,n);
@@ -148,11 +154,43 @@ static void position(void){
     press(KEY_STAR);draw();assert(!raw_view);
     press(KEY_1);assert(nav_count==1&&!strcmp(nav_target.label,"TA2KRE-7")&&nav_target.lat_cas==14398800);
     press(KEY_MENU);APRS_UI_Keys(KEY_2,true,false);APRS_UI_Keys(KEY_2,false,false);send_ok=false;press(KEY_MENU);assert(screen==TEXT&&!strcmp(body,"A"));send_ok=true;press(KEY_MENU);
-    assert(screen==PACKET&&selected_sequence==selected&&!strcmp(last_to,"TA2KRE-7")&&!strcmp(last_text,"A")&&send_count==2);
+    assert(screen==LIST&&kind==APRS_SENT&&!cursor_index&&!strcmp(last_to,"TA2KRE-7")&&!strcmp(last_text,"A")&&send_count==2);
+    APRS_UI_OpenLog();press(KEY_DOWN);press(KEY_MENU);
     press(KEY_UP);draw();assert(!strcmp(head,"TA3NEW-7")&&!strcmp(badge_seen,"1/2"));
     press(KEY_DOWN);draw();assert(!strcmp(head,"TA2KRE-7"));
     APRS_UI_Keys(KEY_F,true,true);assert(locks==1&&screen==PACKET);
     APRS_UI_Keys(KEY_F,false,true);gEeprom.KEY_LOCK=false;
+}
+static void test_navigation(void)
+{
+    compose("TA4CCG","");
+    press(KEY_1);APRS_UI_Keys(KEY_1,false,false);
+    assert(!strcmp(to,"TA4CCG-"));
+    APRS_UI_Keys(KEY_1,true,true);APRS_UI_Keys(KEY_1,false,true);
+    assert(!strcmp(to,"TA4CCG-1"));
+    press(KEY_MENU);assert(screen==TEXT);
+    press(KEY_1);APRS_UI_Keys(KEY_1,false,false);assert(!strcmp(body,"."));
+    press(KEY_MENU);assert(screen==LIST&&kind==APRS_SENT&&cursor_index==0);
+    newest=100;
+    for(unsigned folder=0;folder<3;folder++){
+        APRS_UI_Open();home=folder==0?0:folder+1;press(KEY_MENU);
+        if(screen==LOG)while(nr<64)log_frame("TA1ABC",">log");
+        uint8_t last=count()-1;
+        for(unsigned i=0;i<last;i++)APRS_UI_Keys(KEY_DOWN,true,i!=0);
+        APRS_UI_Keys(KEY_DOWN,false,true);assert(cursor_index==last);
+        press(KEY_MENU);draw();assert(screen==(folder==2?PACKET:DETAIL));
+        APRS_UI_Keys(KEY_UP,true,true);APRS_UI_Keys(KEY_UP,true,true);
+        assert(cursor_index==last-2);
+        APRS_UI_Keys(KEY_DOWN,true,true);APRS_UI_Keys(KEY_DOWN,true,true);
+        assert(cursor_index==last);
+        if(folder==2)log_frame("TA1NEW",">replace");else newest++;
+        reads=0;draw();
+        assert(!reads&&!strcmp(footer_c,"EXPIRED")&&screen==(folder==2?LOG:LIST));
+        draw();assert(cursor_index==0);
+        press(KEY_DOWN);assert(cursor_index==1);
+        press(KEY_EXIT);assert(screen==HOME);
+    }
+    puts("PASS: SSID dash, Sent, held list/read navigation, overwritten Inbox/Sent/Log and EXIT");
 }
 int main(void){
     APRS_SettingsDefaults(&gAprsSettings);gAprsSettings.enabled=true;strcpy(gAprsSettings.callsign,"TA4CCG");gAprsSettings.ssid=3;
@@ -174,8 +212,8 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&strstr(drawn,"LON E030 31.00'")&&!strcmp(footer_c,"1: GeoNav"));
     log_frame("TA4WX","_12191200c315s007g011t065h62b10172");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
-    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&!strstr(drawn,"11km/h")&&body_normal==0&&body_bold==2&&packet_pages==2);snapshot("weather.pgm");
-    APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"11km/h")&&strstr(drawn,"DIR 315")&&strstr(drawn,"1017.2hPa")&&body_bold==2&&strstr(drawn,"F:2/2"));snapshot("weather-detail.pgm");
+    assert(strstr(drawn,"18.3 C")&&strstr(drawn,"62%")&&strstr(drawn,"11km/h")&&body_normal==0&&body_bold==2&&packet_pages==1);
+    assert(strstr(drawn,"WIND 315")&&strstr(drawn,"1017.2hPa"));snapshot("weather.pgm");
     preview_draw();assert(body_normal==0&&body_bold==4);snapshot("weather-preview.pgm");
     log_frame("TA4LONG","!3746.50N/03031.00E[ABCDEFGHIJKLMNOPQRSTUVWabcdefghijklmnopqrstuvw1234567890-tail-of-preview");
     APRS_UI_OpenLog();press(KEY_MENU);draw();
@@ -207,8 +245,8 @@ int main(void){
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(!strcmp(head,"TA3DEF-4"));
     press(KEY_MENU);assert(!strcmp(to,"TA3DEF-4"));press(KEY_EXIT);
     log_frame("TA4WX","!3746.50N/03031.00E_315/012g023t-05h00b09999");
-    APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"-20.6 C")&&strstr(drawn,"100%")&&packet_pages==3);
-    APRS_UI_Keys(KEY_F,false,false);APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"LAT N37 46.50'")&&page==2);
+    APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"-20.6 C")&&strstr(drawn,"100%")&&packet_pages==2);
+    APRS_UI_Keys(KEY_F,false,false);draw();assert(strstr(drawn,"LAT N37 46.50'")&&page==1);
     log_frame("TA4OBJ",";OBJECT   *191200z3746.50N/03031.00E[Object");
     APRS_UI_OpenLog();press(KEY_MENU);draw();assert(strstr(drawn,"LAT N37 46.50'")&&!strcmp(footer_c,"1: GeoNav"));
     /* Malformed/truncated info fields and extreme lengths must not read past the frame or draw outside LCD. */
@@ -221,5 +259,6 @@ int main(void){
     APRS_UI_Keys(KEY_F,false,false);draw();assert(page==1&&strstr(drawn,"Q"));
     const uint8_t prev_page=page;preview_draw();assert(page==prev_page&&raw_view&&screen==PACKET&&writes==0);
     press(KEY_MENU);assert(screen==TEXT&&!strcmp(to,"TA1LNG-7"));press(KEY_EXIT);draw();assert(screen==PACKET&&raw_view&&page==1);
+    test_navigation();
     puts("PASS: 188 symbols, bold Preview/Log values, structured F pages, star RAW pages, GeoNav/reply/lock, malformed and maximum packets, LCD bounds");
 }
