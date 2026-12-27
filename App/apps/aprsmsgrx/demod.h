@@ -67,7 +67,10 @@ static void hdlcBit(sl_t *m, uint8_t bit)
             m->inframe = 0;
         else if (m->n < RX_FRAME_MAX) {
 #ifdef APRS_TRACK_ACTIVITY
-            if(m->n<6 && ((m->byte&1u)||!callsign_char((char)(m->byte>>1))))m->hdr=0;
+            /* AX.25 pads short destinations (e.g. APZK5) with shifted spaces.
+             * Keep the tuner until FCS and decode_address validate the frame. */
+            if(m->n<6 && m->byte!=(' '<<1) &&
+               ((m->byte&1u)||!callsign_char((char)(m->byte>>1))))m->hdr=0;
 #endif
             m->crc = ax25_crc_byte(m->crc, m->byte);
             m->buf[m->n++] = m->byte;

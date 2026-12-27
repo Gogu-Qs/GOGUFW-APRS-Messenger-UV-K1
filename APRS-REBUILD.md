@@ -102,3 +102,12 @@ tests exercise the actual firmware's profile import/export and interruption.
   together. F opens location when present. Star toggles RAW.
 - Bench checks pending on UV-K1: voice RX on A/B with APRS enabled,
   CTCSS/DCS, power save, PTT, asset install, packet hold and log rollover.
+
+## v0.3.6 — UV-K1 APRS receive fix
+- The v0.3.5 activity check treated AX.25 destination padding as loss of
+  modem activity. Accept shifted spaces after the first character during
+  acquisition. Full address and FCS checks still run on the received frame.
+- With synthetic Bell 202 audio, the v0.3.5 watch left at 620 ms on APZK5.
+  The same frame completes at 790 ms with this fix. tests/aprs/run.py
+  exercises the decoder and watch together with direct and routed packets.
+  Verify on hardware with APRS FREQ 144.850 MHz on both stations.

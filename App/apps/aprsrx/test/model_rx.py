@@ -52,9 +52,9 @@ def flipper_wave(frame):
     return out
 
 
-def sine_wave(frame, dev=3000.0, twist_db=0.0):
+def sine_wave(frame, dev=3000.0, twist_db=0.0, *, lead_flags=None):
     """A real station: phase-continuous sine AFSK, space tone twist_db louder."""
-    tones = nrzi_tones(hdlc_bits(frame))
+    tones = nrzi_tones(hdlc_bits(frame) if lead_flags is None else hdlc_bits(frame, lead=lead_flags))
     spb = FS_SIM / 1200.0
     out, ph = [], 0.0
     lead = [0.0] * int(0.1 * FS_SIM)
